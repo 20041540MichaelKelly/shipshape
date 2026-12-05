@@ -2,7 +2,8 @@
 
 ## Reporting a problem
 
-Email SECURITY-CONTACT@YOUR-DOMAIN with details and steps to reproduce.
+Report it privately through GitHub: [open a security advisory](https://github.com/20041540MichaelKelly/shipshape/security/advisories/new)
+(Security tab, "Report a vulnerability") with details and steps to reproduce.
 Please do not open a public issue for a vulnerability. You will get a reply
 within three working days.
 

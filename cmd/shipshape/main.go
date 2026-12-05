@@ -22,6 +22,9 @@ import (
 	"github.com/20041540MichaelKelly/shipshape/internal/license"
 )
 
+// version is set at release time with -ldflags "-X main.version=v1.2.3".
+var version = "dev"
+
 // maxFileSize keeps one huge or hostile file from exhausting memory in CI.
 const maxFileSize = 10 << 20
 
@@ -68,11 +71,16 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	prComment := fl.Bool("pr-comment", false, "post the report as one pull request comment, kept up to date (Team plan)")
 	failOn := fl.String("fail-on", "blocker", "exit 1 on: blocker, deprecated or none")
 	fix := fl.Bool("fix", false, "rewrite files in place where only the apiVersion line changes")
+	showVersion := fl.Bool("version", false, "print the version and exit")
 	fl.Usage = func() { fmt.Fprint(stderr, usage); fl.PrintDefaults() }
 	if err := fl.Parse(args); err != nil {
 		return 2
 	}
 	fail := func(msg string) int { fmt.Fprintln(stderr, "shipshape: "+msg); return 2 }
+	if *showVersion {
+		fmt.Fprintln(stdout, "shipshape "+version)
+		return 0
+	}
 
 	if *current == "" || *target == "" {
 		fl.Usage()
