@@ -230,7 +230,8 @@ a{color:var(--accent)}
 </section>
 
 <footer>
-  <p>Rules follow the official Kubernetes Deprecated API Migration Guide and cover removals from v1.16 through v1.32, the most recent release that removed a core API, plus the v1 Endpoints and ComponentStatus deprecations. Custom resources from operators are not checked yet.</p>
+  <p>Rules follow the official Kubernetes Deprecated API Migration Guide and cover removals from v1.16 through v1.32, the most recent release that removed a core API, plus the v1 Endpoints and ComponentStatus deprecations and the Service <code>spec.externalIPs</code> field deprecation (v1.36). Kustomization, kubeconfig and component config files are recognised and left out of the counts.</p>
+  <p>Not checked: custom resources from operators, alpha APIs, beta APIs that a cluster serves only when explicitly enabled, feature gates and component flags, and objects already in a live cluster. Scanning the manifests you deploy is deliberate: a cluster reports objects in its preferred API version, not the one they were written in, so a live scan can miss old versions or flag fixed ones.</p>
   <p hidden>Run the same check on every pull request with the <a id="repoLink" href="#">CLI and GitHub Action</a>.</p>
   <p>Shipshape reads the <code>apiVersion</code> and <code>kind</code> of each resource. Render Helm charts with <code>helm template</code> first so templated values are resolved.</p>
 </footer>
@@ -239,6 +240,8 @@ a{color:var(--accent)}
 <script id="engine">
 /* ---------- Engine: pure functions, no DOM ---------- */
 var MIN_VER = 15, MAX_VER = 37;
+// Rules cover removals from FIRST_COVERED through VERIFIED_THROUGH (keep in step with rules.go).
+var FIRST_COVERED = 16, VERIFIED_THROUGH = 37;
 function R(av, kinds, removed, repl, since, notes, manual) {
   return { av: av, kinds: kinds, removed: removed, repl: repl, since: since, notes: notes || "", manual: !!manual };
 }
@@ -297,6 +300,29 @@ var DEPRECATIONS = [
   { av: "v1", kinds: ["ComponentStatus"], deprecated: 19, repl: null, notes: "ComponentStatus has been deprecated since v1.19 and has no replacement API. Use component health endpoints instead." }
 ];
 
+// Deprecated fields on API versions that are still served.
+var FIELD_DEPRECATIONS = [
+  { av: "v1", kind: "Service", field: "spec.externalIPs", deprecated: 36, repl: "a LoadBalancer Service or a Gateway address",
+    notes: "spec.externalIPs is deprecated from v1.36 (KEP-5707, CVE-2020-8554) and the API server warns when it is set. kube-proxy support is planned to be disabled by default from v1.40 at the earliest and removed from v1.43 at the earliest. Move the address to a type: LoadBalancer Service (for example with MetalLB) or a Gateway API Gateway, then enable the DenyServiceExternalIPs admission plugin." }
+];
+// API groups of tool and component configuration files, not cluster resources.
+var CONFIG_GROUPS = ["kustomize.config.k8s.io", "config.kubernetes.io", "kubelet.config.k8s.io",
+  "kubeproxy.config.k8s.io", "kubescheduler.config.k8s.io", "apiserver.config.k8s.io",
+  "apiserver.k8s.io", "audit.k8s.io", "kubeadm.k8s.io", "kubectl.config.k8s.io",
+  "kind.x-k8s.io", "client.authentication.k8s.io"];
+function isConfigFile(av, kind) {
+  if (av === "v1" && kind === "Config") return true;
+  var i = av.indexOf("/");
+  return i > 0 && CONFIG_GROUPS.indexOf(av.slice(0, i)) !== -1;
+}
+function coverage(cur, tgt) {
+  var out = [];
+  if (cur < FIRST_COVERED) out.push("Removals before v1." + FIRST_COVERED + " are not checked. Upgrades from v1." + cur + " may hit removals this report does not list.");
+  if (tgt > VERIFIED_THROUGH) out.push("Rules were last checked against v1." + VERIFIED_THROUGH + ". Removals in " +
+    (tgt > VERIFIED_THROUGH + 1 ? "v1." + (VERIFIED_THROUGH + 1) + " to v1." + tgt : "v1." + tgt) +
+    " are not covered yet, so check the Deprecated API Migration Guide for that range.");
+  return out;
+}
 function findRule(av, kind) {
   for (var i = 0; i < RULES.length; i++) if (RULES[i].av === av && RULES[i].kinds.indexOf(kind) !== -1) return RULES[i];
   return null;
@@ -337,6 +363,33 @@ function lineInfo(line) {
   return { lead: m[1].length, content: m[1].length + m[2].length, dash: m[2].length > 0, text: line.slice(m[1].length + m[2].length) };
 }
 function isDocSep(line) { return /^(---|\.\.\.)(\s|$)/.test(line); }
+// Direct children of a spec block that hold a value (null, ~, [] and {} count as unset).
+function specFields(lines, from, end, indent) {
+  var out = [], child = -1;
+  for (var k = from; k <= end; k++) {
+    var ci = lineInfo(lines[k]);
+    if (!ci) continue;
+    if (ci.content <= indent) break;
+    if (child === -1) child = ci.content;
+    if (ci.content !== child || ci.dash) continue;
+    var km = /^["']?([A-Za-z0-9_.-]+)["']?\s*:(\s+(.*))?$/.exec(ci.text);
+    if (!km) continue;
+    var v = cleanValue(km[3] || "").value;
+    if (v === "null" || v === "~" || v === "[]" || v === "{}") continue;
+    if (v === "") {
+      var set = false;
+      for (var n = k + 1; n <= end; n++) {
+        var ni = lineInfo(lines[n]);
+        if (!ni) continue;
+        set = ni.content > child || (ni.dash && ni.lead === child);
+        break;
+      }
+      if (!set) continue;
+    }
+    out.push("spec." + km[1]);
+  }
+  return out;
+}
 
 function parseYaml(text, file) {
   var lines = text.split(/\r?\n/), out = [];
@@ -365,12 +418,13 @@ function parseYaml(text, file) {
       if (li.dash && li.lead < indent) break;
       end = j;
     }
-    var kind = null, name = null, ns = null, kindTemplated = false;
+    var kind = null, name = null, ns = null, kindTemplated = false, fields = [], haveSpec = false;
     for (j = start; j <= end; j++) {
       li = lineInfo(lines[j]);
       if (!li || li.content !== indent) continue;
       var km = /^["']?kind["']?\s*:\s*(.*)$/.exec(li.text);
       if (km && kind === null) { var kv = cleanValue(km[1]); kind = kv.value; kindTemplated = !!kv.templated; }
+      if (!haveSpec && /^["']?spec["']?\s*:\s*$/.test(li.text)) { haveSpec = true; fields = specFields(lines, j + 1, end, indent); }
       if (/^["']?metadata["']?\s*:/.test(li.text)) {
         var childIndent = -1;
         for (var k = j + 1; k <= end; k++) {
@@ -398,7 +452,7 @@ function parseYaml(text, file) {
       }
     }
     if (kind === "List" && av.value === "v1") continue;
-    out.push({ file: file, line: i + 1, apiVersion: av.value, kind: kind, name: name, namespace: ns, nested: nested, templated: !!av.templated || kindTemplated });
+    out.push({ file: file, line: i + 1, apiVersion: av.value, kind: kind, name: name, namespace: ns, nested: nested, templated: !!av.templated || kindTemplated, fields: fields });
   }
   return out;
 }
@@ -410,8 +464,16 @@ function parseJson(text, file) {
     if (!o || typeof o !== "object") return;
     if (typeof o.apiVersion === "string" && typeof o.kind === "string") {
       if (Array.isArray(o.items)) { o.items.forEach(walk); if (/List$/.test(o.kind)) return; }
-      var md = o.metadata || {};
-      out.push({ file: file, line: null, apiVersion: o.apiVersion, kind: o.kind, name: md.name || null, namespace: md.namespace || null, nested: false, templated: false });
+      var md = o.metadata || {}, fields = [];
+      if (o.spec && typeof o.spec === "object" && !Array.isArray(o.spec)) {
+        Object.keys(o.spec).forEach(function (k) {
+          var v = o.spec[k];
+          if (v === null || v === undefined) return;
+          if (Array.isArray(v) ? !v.length : (typeof v === "object" && !Object.keys(v).length)) return;
+          fields.push("spec." + k);
+        });
+      }
+      out.push({ file: file, line: null, apiVersion: o.apiVersion, kind: o.kind, name: md.name || null, namespace: md.namespace || null, nested: false, templated: false, fields: fields });
     }
   })(data);
   return out;
@@ -424,9 +486,22 @@ function parseSource(text, file) {
 }
 
 function evaluate(resources, cur, tgt) {
-  var findings = [], scanned = 0, templated = 0;
+  var findings = [], scanned = 0, templated = 0, ignored = 0, extraFlagged = 0;
   resources.forEach(function (r) {
     if (r.templated) { templated++; return; }
+    if (isConfigFile(r.apiVersion, r.kind)) { if (!r.nested) ignored++; return; }
+    if (!r.nested) {
+      var ff = FIELD_DEPRECATIONS.filter(function (fd) {
+        return fd.av === r.apiVersion && fd.kind === r.kind && tgt >= fd.deprecated && (r.fields || []).indexOf(fd.field) !== -1;
+      });
+      ff.forEach(function (fd) {
+        findings.push({ res: r, status: "notice", removed: null, deprecated: fd.deprecated, field: fd.field, repl: fd.repl, since: null, via: null, notes: fd.notes, auto: false, migrateNow: true });
+      });
+      // A resource is counted once however many findings it has; rule and
+      // apiVersion-deprecation findings are counted below.
+      var dp = findDeprecation(r.apiVersion, r.kind);
+      if (ff.length && !findRule(r.apiVersion, r.kind) && !(dp && tgt >= dp.deprecated)) extraFlagged++;
+    }
     var rule = findRule(r.apiVersion, r.kind);
     var dep = rule ? null : findDeprecation(r.apiVersion, r.kind);
     if (r.nested && !rule) return; // nested refs only matter when they point at a removed API
@@ -450,8 +525,8 @@ function evaluate(resources, cur, tgt) {
   var order = { broken: 0, blocker: 1, warning: 2, notice: 3 };
   findings.sort(function (a, b) { return order[a.status] - order[b.status] || (a.removed || 99) - (b.removed || 99); });
   var breaking = findings.filter(function (f) { return f.status === "broken" || f.status === "blocker"; }).length;
-  var flagged = findings.filter(function (f) { return !f.res.nested; }).length;
-  return { findings: findings, scanned: scanned, breaking: breaking, deprecated: findings.length - breaking, ready: Math.max(0, scanned - flagged), templated: templated };
+  var flagged = findings.filter(function (f) { return !f.res.nested && !f.field; }).length + extraFlagged;
+  return { findings: findings, scanned: scanned, breaking: breaking, deprecated: findings.length - breaking, ready: Math.max(0, scanned - flagged), templated: templated, ignored: ignored, caveats: coverage(cur, tgt) };
 }
 function hopCounts(findings, cur, tgt) {
   var hops = [];
@@ -472,7 +547,8 @@ function applyFixes(text, file, findings) {
 function label(f) {
   return f.status === "broken" ? "Already not served on v1." + f.removed + "+" :
     f.status === "blocker" ? "Breaks at v1." + f.removed :
-    f.status === "warning" ? "Deprecated, removed in v1." + f.removed : "Deprecated since v1." + f.deprecated;
+    f.status === "warning" ? "Deprecated, removed in v1." + f.removed :
+    f.field ? "Field deprecated since v1." + f.deprecated : "Deprecated since v1." + f.deprecated;
 }
 function advice(f, cur) {
   if (!f.repl) return "";
@@ -485,14 +561,16 @@ function advice(f, cur) {
 }
 function markdownReport(result, cur, tgt) {
   var md = "# Kubernetes upgrade readiness: v1." + cur + " to v1." + tgt + "\n\n";
+  (result.caveats || []).forEach(function (c) { md += "> **Note:** " + c + "\n\n"; });
   md += "- Resources scanned: " + result.scanned + "\n- Break on upgrade: " + result.breaking + "\n- Deprecated: " + result.deprecated + "\n- Ready: " + result.ready + "\n";
   if (result.templated) md += "- Skipped (unrendered template values): " + result.templated + "\n";
+  if (result.ignored) md += "- Ignored (configuration files, not cluster resources): " + result.ignored + "\n";
   if (!result.findings.length) return md + "\nNo removed or deprecated API versions found.\n";
-  md += "\n| Status | Resource | Current API | Replace with | Where |\n|---|---|---|---|---|\n";
+  md += "\n| Status | Resource | Uses | Replace with | Where |\n|---|---|---|---|---|\n";
   result.findings.forEach(function (f) {
     var r = f.res;
     md += "| " + label(f) + " | " + r.kind + (r.name ? "/" + r.name : "") + (r.namespace ? " (" + r.namespace + ")" : "") + (r.nested ? " (nested reference)" : "") +
-      " | `" + r.apiVersion + "` | " + (f.repl ? "`" + f.repl + "`" : "No replacement API") + " | " + r.file + (r.line ? ":" + r.line : "") + " |\n";
+      " | `" + (f.field || r.apiVersion) + "` | " + (f.field ? f.repl : f.repl ? "`" + f.repl + "`" : "No replacement API") + " | " + r.file + (r.line ? ":" + r.line : "") + " |\n";
   });
   md += "\n## Notes\n\n";
   result.findings.forEach(function (f) {
@@ -501,7 +579,7 @@ function markdownReport(result, cur, tgt) {
   });
   return md;
 }
-if (typeof module !== "undefined") module.exports = { parseSource: parseSource, evaluate: evaluate, applyFixes: applyFixes, markdownReport: markdownReport, hopCounts: hopCounts, RULES: RULES };
+if (typeof module !== "undefined") module.exports = { parseSource: parseSource, evaluate: evaluate, applyFixes: applyFixes, markdownReport: markdownReport, hopCounts: hopCounts, coverage: coverage, RULES: RULES };
 </script>
 
 <script>
@@ -653,11 +731,13 @@ var SITE = {
     if (t <= c) { cls = "idle"; head = "Pick a target newer than v1." + c; sub = "The target release has to be later than the one your cluster runs."; }
     else if (!res.scanned && !res.findings.length) { cls = "idle"; head = "Nothing to check yet"; sub = res.templated ? "Found " + res.templated + " resource(s) with unrendered template values. Run helm template and paste the output." : "Paste manifests above or add files. Each resource needs an apiVersion and a kind."; }
     else if (res.breaking) { cls = "bad"; head = "Not ready for v1." + t; sub = res.breaking + " of " + res.scanned + " resources use an API that v1." + t + " no longer serves." + (broken ? " " + broken + " of them already fail on v1." + c + "." : "") + " Fix these before you upgrade."; }
-    else if (res.deprecated) { cls = "warn"; head = "Ready for v1." + t + ", with deprecations"; sub = "Nothing breaks on this upgrade. " + res.deprecated + " resource(s) use a deprecated API you should plan to move off."; }
+    else if (res.deprecated) { cls = "warn"; head = "Ready for v1." + t + ", with deprecations"; sub = "Nothing breaks on this upgrade. " + res.deprecated + " resource(s) use a deprecated API or field you should plan to move off."; }
     else { cls = "good"; head = "Ready for v1." + t; sub = "All " + res.scanned + " resources use API versions that v1." + t + " still serves."; }
     if (res.templated && cls !== "idle") sub += " Skipped " + res.templated + " resource(s) with unrendered template values.";
+    if (res.ignored && cls !== "idle") sub += " Ignored " + res.ignored + " configuration file(s) such as Kustomization or kubeconfig, which are not cluster resources.";
     vd.className = "verdict " + cls;
-    vd.innerHTML = "<h2>" + esc(head) + "</h2><p>" + esc(sub) + "</p>";
+    vd.innerHTML = "<h2>" + esc(head) + "</h2><p>" + esc(sub) + "</p>" +
+      (t > c ? res.caveats.map(function (x) { return '<p class="small"><strong>Note:</strong> ' + esc(x) + "</p>"; }).join("") : "");
 
     var path = $("path");
     if (t <= c) path.innerHTML = '<div class="empty">No upgrade path to show.</div>';
@@ -674,7 +754,7 @@ var SITE = {
       box.innerHTML = res.findings.map(function (f) {
         var r = f.res;
         var where = esc(r.file) + (r.line ? ":" + r.line : "") + (r.namespace ? " · namespace " + esc(r.namespace) : "") + (r.nested ? " · nested reference" : "");
-        var swap = "<del>" + esc(r.apiVersion) + "</del> → " + (f.repl ? "<ins>" + esc(f.repl) + "</ins>" : "<span>no replacement API</span>") + (f.via ? ' <span class="muted">(skipping ' + esc(f.via.join(", ")) + ", also removed)</span>" : "");
+        var swap = f.field ? "<del>" + esc(f.field) + "</del> → <ins>" + esc(f.repl) + "</ins>" : "<del>" + esc(r.apiVersion) + "</del> → " + (f.repl ? "<ins>" + esc(f.repl) + "</ins>" : "<span>no replacement API</span>") + (f.via ? ' <span class="muted">(skipping ' + esc(f.via.join(", ")) + ", also removed)</span>" : "");
         var tags = '<span class="pill ' + f.status + '">' + esc(label(f)) + "</span>";
         if (f.status !== "notice") tags += f.auto ? '<span class="pill auto">Safe auto-fix</span>' : '<span class="pill manual">Needs manual changes</span>';
         var body = [f.notes || (f.auto ? "Only the apiVersion changes. No field changes are needed." : ""), advice(f, c)].filter(Boolean).join(" ");

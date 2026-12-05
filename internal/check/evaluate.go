@@ -29,6 +29,7 @@ type Finding struct {
 	Status     Status
 	Removed    int
 	Deprecated int
+	Field      string // set when a deprecated field, not the apiVersion, is the problem
 	Repl       string
 	Since      int
 	Steps      []Step
@@ -45,16 +46,49 @@ type Result struct {
 	Deprecated int
 	Ready      int
 	Templated  int
+	Ignored    int      // configuration files that are not cluster resources
+	Caveats    []string // what the rules cannot vouch for on this upgrade
+}
+
+// Coverage lists what a scan from v1.<cur> to v1.<tgt> cannot vouch for.
+func Coverage(cur, tgt int) []string {
+	var out []string
+	if cur < FirstCovered {
+		out = append(out, fmt.Sprintf("Removals before v1.%d are not checked. Upgrades from v1.%d may hit removals this report does not list.", FirstCovered, cur))
+	}
+	if tgt > VerifiedThrough {
+		span := fmt.Sprintf("v1.%d", tgt)
+		if tgt > VerifiedThrough+1 {
+			span = fmt.Sprintf("v1.%d to v1.%d", VerifiedThrough+1, tgt)
+		}
+		out = append(out, fmt.Sprintf("Rules were last checked against v1.%d. Removals in %s are not covered yet, so check the Deprecated API Migration Guide for that range.", VerifiedThrough, span))
+	}
+	return out
 }
 
 // Evaluate checks resources for an upgrade from v1.<cur> to v1.<tgt>.
 func Evaluate(resources []Resource, cur, tgt int) Result {
-	var res Result
+	res := Result{Caveats: Coverage(cur, tgt)}
 	flagged := 0
 	for _, r := range resources {
 		if r.Templated {
 			res.Templated++
 			continue
+		}
+		if IsConfigFile(r.APIVersion, r.Kind) {
+			if !r.Nested {
+				res.Ignored++
+			}
+			continue
+		}
+		if !r.Nested {
+			fieldFindings := fieldNotices(r, tgt)
+			res.Findings = append(res.Findings, fieldFindings...)
+			dep := findDeprecation(r.APIVersion, r.Kind)
+			otherFinding := findRule(r.APIVersion, r.Kind) != nil || (dep != nil && tgt >= dep.Deprecated)
+			if len(fieldFindings) > 0 && !otherFinding {
+				flagged++ // counted once per resource, not once per finding
+			}
 		}
 		rule := findRule(r.APIVersion, r.Kind)
 		if r.Nested && rule == nil {
@@ -131,6 +165,35 @@ func Evaluate(resources []Resource, cur, tgt int) Result {
 	return res
 }
 
+// fieldNotices reports deprecated fields set on a resource whose
+// apiVersion is still served at the target.
+func fieldNotices(r Resource, tgt int) []Finding {
+	var out []Finding
+	for _, fd := range FieldDeprecations {
+		if fd.APIVersion != r.APIVersion || fd.Kind != r.Kind || tgt < fd.Deprecated || !hasField(r, fd.Field) {
+			continue
+		}
+		out = append(out, Finding{Resource: r, Status: Notice, Deprecated: fd.Deprecated, Field: fd.Field, Repl: fd.Repl, Notes: fd.Notes, MigrateNow: true})
+	}
+	return out
+}
+
+// Subject is what the finding is about: the apiVersion or a field.
+func (f Finding) Subject() string {
+	if f.Field != "" {
+		return f.Field
+	}
+	return f.Resource.APIVersion
+}
+
+// Replacement is what to move to, in words.
+func (f Finding) Replacement() string {
+	if f.Repl == "" {
+		return "no replacement API"
+	}
+	return f.Repl
+}
+
 // Label is the short status text for a finding.
 func (f Finding) Label() string {
 	switch f.Status {
@@ -140,6 +203,9 @@ func (f Finding) Label() string {
 		return fmt.Sprintf("Breaks at v1.%d", f.Removed)
 	case Warning:
 		return fmt.Sprintf("Deprecated, removed in v1.%d", f.Removed)
+	}
+	if f.Field != "" {
+		return fmt.Sprintf("Field deprecated since v1.%d", f.Deprecated)
 	}
 	return fmt.Sprintf("Deprecated since v1.%d", f.Deprecated)
 }

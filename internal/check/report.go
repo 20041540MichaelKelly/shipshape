@@ -29,7 +29,7 @@ func (res Result) Verdict(cur, tgt int) string {
 	case res.Breaking > 0:
 		return fmt.Sprintf("Not ready for v1.%d: %d of %d resources use an API that v1.%d no longer serves.", tgt, res.Breaking, res.Scanned, tgt)
 	case res.Deprecated > 0:
-		return fmt.Sprintf("Ready for v1.%d, with %d deprecated API(s) to plan for.", tgt, res.Deprecated)
+		return fmt.Sprintf("Ready for v1.%d, with %d deprecation(s) to plan for.", tgt, res.Deprecated)
 	}
 	return fmt.Sprintf("Ready for v1.%d: all %d resources use API versions it still serves.", tgt, res.Scanned)
 }
@@ -38,17 +38,19 @@ func (res Result) Verdict(cur, tgt int) string {
 func Text(res Result, cur, tgt int) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "Shipshape: v1.%d -> v1.%d\n%s\n", cur, tgt, res.Verdict(cur, tgt))
+	for _, c := range res.Caveats {
+		fmt.Fprintf(&b, "note: %s\n", c)
+	}
 	fmt.Fprintf(&b, "scanned %d | break %d | deprecated %d | ready %d\n", res.Scanned, res.Breaking, res.Deprecated, res.Ready)
 	if res.Templated > 0 {
 		fmt.Fprintf(&b, "skipped %d resource(s) with unrendered template values (run helm template first)\n", res.Templated)
 	}
+	if res.Ignored > 0 {
+		fmt.Fprintf(&b, "ignored %d configuration file(s) that are not cluster resources (Kustomization, kubeconfig, component config)\n", res.Ignored)
+	}
 	for _, f := range res.Findings {
 		r := f.Resource
-		repl := f.Repl
-		if repl == "" {
-			repl = "no replacement API"
-		}
-		fmt.Fprintf(&b, "\n[%s] %s\n  %s\n  %s -> %s\n", f.Label(), r.title(), r.where(), r.APIVersion, repl)
+		fmt.Fprintf(&b, "\n[%s] %s\n  %s\n  %s -> %s\n", f.Label(), r.title(), r.where(), f.Subject(), f.Replacement())
 		if d := f.Detail(cur); d != "" {
 			fmt.Fprintf(&b, "  %s\n", d)
 		}
@@ -75,14 +77,20 @@ func mdSafe(s string) string {
 func Markdown(res Result, cur, tgt int) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "## Kubernetes upgrade readiness: v1.%d to v1.%d\n\n**%s**\n\n", cur, tgt, res.Verdict(cur, tgt))
+	for _, c := range res.Caveats {
+		fmt.Fprintf(&b, "> **Note:** %s\n\n", c)
+	}
 	fmt.Fprintf(&b, "- Resources scanned: %d\n- Break on upgrade: %d\n- Deprecated: %d\n- Ready: %d\n", res.Scanned, res.Breaking, res.Deprecated, res.Ready)
 	if res.Templated > 0 {
 		fmt.Fprintf(&b, "- Skipped (unrendered template values): %d\n", res.Templated)
 	}
+	if res.Ignored > 0 {
+		fmt.Fprintf(&b, "- Ignored (configuration files, not cluster resources): %d\n", res.Ignored)
+	}
 	if len(res.Findings) == 0 {
 		return b.String()
 	}
-	b.WriteString("\n| Status | Resource | Current API | Replace with | Where |\n|---|---|---|---|---|\n")
+	b.WriteString("\n| Status | Resource | Uses | Replace with | Where |\n|---|---|---|---|---|\n")
 	for _, f := range res.Findings {
 		r := f.Resource
 		name := mdSafe(r.title())
@@ -93,10 +101,12 @@ func Markdown(res Result, cur, tgt int) string {
 			name += " (nested reference)"
 		}
 		repl := "No replacement API"
-		if f.Repl != "" {
+		if f.Field != "" {
+			repl = f.Repl
+		} else if f.Repl != "" {
 			repl = "`" + f.Repl + "`"
 		}
-		fmt.Fprintf(&b, "| %s | %s | `%s` | %s | %s |\n", f.Label(), name, mdSafe(r.APIVersion), repl, mdSafe(r.where()))
+		fmt.Fprintf(&b, "| %s | %s | `%s` | %s | %s |\n", f.Label(), name, mdSafe(f.Subject()), repl, mdSafe(r.where()))
 	}
 	b.WriteString("\n### Notes\n\n")
 	for _, f := range res.Findings {
@@ -124,11 +134,7 @@ func GitHubAnnotations(res Result, cur int) string {
 			level = "error"
 		}
 		r := f.Resource
-		repl := f.Repl
-		if repl == "" {
-			repl = "no replacement API"
-		}
-		msg := fmt.Sprintf("%s uses %s. Replace with %s.", r.title(), r.APIVersion, repl)
+		msg := fmt.Sprintf("%s uses %s. Replace with %s.", r.title(), f.Subject(), f.Replacement())
 		if d := f.Detail(cur); d != "" {
 			msg += " " + d
 		}
@@ -186,15 +192,14 @@ func SARIF(res Result, cur int) (string, error) {
 			id = "deprecated-api/" + r.APIVersion + "/" + r.Kind
 			level = "note"
 		}
+		if f.Field != "" {
+			id = "deprecated-field/" + r.APIVersion + "/" + r.Kind + "/" + f.Field
+		}
 		if !seen[id] {
 			seen[id] = true
-			rules = append(rules, rule{ID: id, Name: r.Kind + " " + r.APIVersion, Desc: msg{f.Label() + ": " + r.Kind + " " + r.APIVersion}, Help: guide})
+			rules = append(rules, rule{ID: id, Name: r.Kind + " " + f.Subject(), Desc: msg{f.Label() + ": " + r.Kind + " " + f.Subject()}, Help: guide})
 		}
-		repl := f.Repl
-		if repl == "" {
-			repl = "no replacement API"
-		}
-		text := fmt.Sprintf("%s uses %s. Replace with %s.", r.title(), r.APIVersion, repl)
+		text := fmt.Sprintf("%s uses %s. Replace with %s.", r.title(), f.Subject(), f.Replacement())
 		if d := f.Detail(cur); d != "" {
 			text += " " + d
 		}
