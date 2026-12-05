@@ -84,12 +84,48 @@ read error.
 
 Every core API removal in the official
 [Deprecated API Migration Guide](https://kubernetes.io/docs/reference/using-api/deprecation-guide/),
-from v1.16 through v1.32, plus the `v1` Endpoints and ComponentStatus
-deprecations. When no single API version spans the upgrade (FlowSchema from
-1.24 to 1.33, for example) it lists the steps to take.
+from v1.16 through v1.32, checked against releases up to v1.37. Also:
 
-Not checked yet: custom resources from operators such as cert-manager, Istio
-and Argo, and live clusters.
+- the `v1` Endpoints and ComponentStatus deprecations;
+- the Service `spec.externalIPs` field deprecation from v1.36
+  ([KEP-5707](https://www.kubernetes.dev/resources/keps/5707/)), which matters
+  before kube-proxy stops supporting it (planned from v1.40 at the earliest);
+- multi-step migrations when no single API version spans the upgrade
+  (FlowSchema from 1.24 to 1.33, for example).
+
+Kustomization, kubeconfig, kind and component configuration files
+(`kubelet.config.k8s.io`, `kubeproxy.config.k8s.io` and similar) are
+recognised and left out of the counts, so they cannot inflate "ready".
+
+### What a "ready" verdict does and does not mean
+
+- **Releases outside the rules.** The report says so when the target is
+  newer than the last release the rules were checked against, or the current
+  release is older than v1.16. Shipshape will not call an upgrade ready on
+  rules it does not have.
+- **Not checked:** custom resources from operators such as cert-manager,
+  Istio and Argo; alpha APIs; beta APIs a cluster only serves when explicitly
+  enabled (new beta APIs have been off by default since v1.24,
+  [KEP-3136](https://github.com/kubernetes/enhancements/tree/master/keps/sig-architecture/3136-beta-apis-off-by-default));
+  feature gates, component flags and node settings such as cgroup v1.
+- **Manifests, not live clusters, on purpose.** A cluster returns objects in
+  its preferred API version, not the one they were written in, and the
+  `last-applied-configuration` annotation can be removed by `kubectl patch`.
+  Live scans therefore miss old versions or flag ones already fixed, as the
+  [Pluto FAQ](https://pluto.docs.fairwinds.com/faq/) explains. Checking the
+  manifests you deploy, in the pull request that changes them, avoids both.
+
+### Why this check exists
+
+In a study of 719 configuration defects from open-source Kubernetes projects,
+Zhang, Paul, d'Amorim and Rahman list *version incompatibility* (an API
+Kubernetes no longer serves) as a category of its own, with 58 defects that
+mostly led to crashes and outages. Of the eight static analysis tools they
+evaluated, the best reached a recall of 0.02 on that category
+([Configuration Defects in Kubernetes](https://arxiv.org/abs/2512.05062)).
+General linters validate a manifest against one schema; they do not ask
+whether it survives the upgrade from the release you run to the one you
+want. That question is the whole of Shipshape.
 
 Helm charts must be rendered with `helm template` first. Resources whose
 apiVersion still contains `{{ }}` are counted as skipped.
@@ -149,5 +185,12 @@ go test ./...
 go build ./cmd/shipshape
 ```
 
-Rules live in `internal/check/rules.go`. Add a `Rule` when a new Kubernetes
-release removes an API.
+Rules live in two places that must match: `internal/check/rules.go` and the
+`RULES` array in `web/index.html`, which runs the same check in the browser.
+`go test` fails if they differ, and `node test/web-engine.js web/index.html`
+runs the browser engine against the same cases as the Go tests.
+
+When a new Kubernetes release comes out, read its section of the Deprecated
+API Migration Guide, add a `Rule` for each removal (in both files), then raise
+`VerifiedThrough` in `rules.go`, `VERIFIED_THROUGH` and `MAX_VER` in
+`web/index.html`.
