@@ -1,0 +1,26 @@
+name: Bug report
+description: A wrong verdict, a crash or a confusing report
+labels: [bug]
+body:
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: Shipshape version (`shipshape --version` or the Action tag) and the --current / --target you used
+      placeholder: shipshape v1.1.0, --current 1.24 --target 1.33
+    validations:
+      required: true
+  - type: textarea
+    id: manifest
+    attributes:
+      label: Smallest manifest that shows the problem
+      description: Remove anything private first.
+      render: yaml
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected and what happened
+    validations:
+      required: true

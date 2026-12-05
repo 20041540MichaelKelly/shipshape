@@ -1,10 +1,18 @@
 # Shipshape
 
+[![CI](https://github.com/20041540MichaelKelly/shipshape/actions/workflows/ci.yml/badge.svg)](https://github.com/20041540MichaelKelly/shipshape/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/20041540MichaelKelly/shipshape)](https://github.com/20041540MichaelKelly/shipshape/releases/latest)
+[![License: AGPL v3](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
+[![GitHub stars](https://img.shields.io/github/stars/20041540MichaelKelly/shipshape?style=social)](https://github.com/20041540MichaelKelly/shipshape/stargazers)
+
 Find the Kubernetes API versions in your manifests that stop being served
 between the release you run and the release you are upgrading to. Run it
 locally, or as a GitHub Action that fails a pull request on blockers.
 
 No dependencies beyond the Go standard library. Nothing leaves your machine.
+
+**If Shipshape saves you a broken upgrade, please [give it a star ⭐](https://github.com/20041540MichaelKelly/shipshape/stargazers).**
+It is free, open source, and stars are how other teams find it.
 
 ## GitHub Action
 
@@ -64,9 +72,28 @@ reached the check still runs; only the comment is skipped.
 
 ## Command line
 
+### Install
+
+Download a prebuilt binary for Linux, macOS or Windows (amd64 and arm64) from
+the [latest release](https://github.com/20041540MichaelKelly/shipshape/releases/latest), unpack it and put `shipshape` on
+your `PATH`. Each release includes a `SHA256SUMS` file. On Linux or macOS:
+
+```sh
+VERSION=1.1.0 OS=linux ARCH=amd64   # or OS=darwin, ARCH=arm64
+curl -sSL https://github.com/20041540MichaelKelly/shipshape/releases/download/v$VERSION/shipshape_${VERSION}_${OS}_${ARCH}.tar.gz | tar -xz
+sudo mv shipshape_${VERSION}_${OS}_${ARCH}/shipshape /usr/local/bin/
+shipshape --version
+```
+
+Or build it with Go:
+
 ```sh
 go install github.com/20041540MichaelKelly/shipshape/cmd/shipshape@latest
+```
 
+### Use
+
+```sh
 shipshape --current 1.24 --target 1.33 ./k8s
 helm template ./chart | shipshape --current 1.24 --target 1.33 -
 shipshape --current 1.24 --target 1.33 --format markdown ./k8s > report.md
@@ -178,6 +205,11 @@ in `web/index.html`.
 See [SECURITY.md](SECURITY.md) for how untrusted pull request content, tokens
 and licences are handled, and how to report a problem.
 
+## Contributing
+
+Issues and pull requests are welcome, especially new rules when a Kubernetes
+release removes an API. See [CONTRIBUTING.md](CONTRIBUTING.md).
+
 ## Development
 
 ```sh
@@ -194,3 +226,12 @@ When a new Kubernetes release comes out, read its section of the Deprecated
 API Migration Guide, add a `Rule` for each removal (in both files), then raise
 `VerifiedThrough` in `rules.go`, `VERIFIED_THROUGH` and `MAX_VER` in
 `web/index.html`.
+
+## Licence
+
+Shipshape is free software under the [GNU Affero General Public License v3.0](LICENSE).
+You can use, change and share it. If you run a modified version as a network
+service, you must offer its source to that service's users. The optional Team
+plan features in this repository are covered by the same licence.
+
+If it helps you, a [star on GitHub](https://github.com/20041540MichaelKelly/shipshape/stargazers) is the best thanks.
