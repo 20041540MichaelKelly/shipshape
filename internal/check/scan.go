@@ -3,6 +3,7 @@ package check
 import (
 	"encoding/json"
 	"regexp"
+	"sort"
 	"strings"
 )
 
@@ -14,8 +15,9 @@ type Resource struct {
 	Kind       string
 	Name       string
 	Namespace  string
-	Nested     bool // a reference inside another resource, e.g. scaleTargetRef
-	Templated  bool // value still contains unrendered {{ }} template syntax
+	Nested     bool     // a reference inside another resource, e.g. scaleTargetRef
+	Templated  bool     // value still contains unrendered {{ }} template syntax
+	Fields     []string // spec fields set to a non-empty value, as "spec.<name>"
 }
 
 var (
@@ -28,6 +30,8 @@ var (
 	reName       = regexp.MustCompile(`^["']?name["']?\s*:\s*(.*)$`)
 	reNamespace  = regexp.MustCompile(`^["']?namespace["']?\s*:\s*(.*)$`)
 	reItems      = regexp.MustCompile(`^["']?items["']?\s*:`)
+	reSpec       = regexp.MustCompile(`^["']?spec["']?\s*:\s*(.*)$`)
+	reKey        = regexp.MustCompile(`^["']?([A-Za-z0-9_.-]+)["']?\s*:(\s+(.*))?$`)
 	reComment    = regexp.MustCompile(`\s#`)
 )
 
@@ -133,7 +137,8 @@ func parseYAML(text, file string) []Resource {
 		}
 
 		var kind, name, ns string
-		var kindTemplated, haveKind, haveName, haveNS bool
+		var fields []string
+		var kindTemplated, haveKind, haveName, haveNS, haveSpec bool
 		for j := start; j <= end; j++ {
 			li, ok := info(lines[j])
 			if !ok || li.content != indent {
@@ -169,6 +174,10 @@ func parseYAML(text, file string) []Resource {
 					}
 				}
 			}
+			if reSpec.MatchString(li.text) && !haveSpec {
+				haveSpec = true
+				fields = specFields(lines, j+1, end, indent)
+			}
 		}
 		if kind == "" {
 			continue
@@ -196,10 +205,61 @@ func parseYAML(text, file string) []Resource {
 		if kind == "List" && apiVersion == "v1" {
 			continue
 		}
-		out = append(out, Resource{File: file, Line: i + 1, APIVersion: apiVersion, Kind: kind, Name: name, Namespace: ns, Nested: nested, Templated: avTemplated || kindTemplated})
+		out = append(out, Resource{File: file, Line: i + 1, APIVersion: apiVersion, Kind: kind, Name: name, Namespace: ns, Nested: nested, Templated: avTemplated || kindTemplated, Fields: fields})
 	}
 	return out
 }
+
+// specFields lists the direct children of a spec block (lines from..end,
+// spec key at indent) that hold a value. A key followed by nothing, null,
+// ~, [] or {} is treated as unset, as the API server would treat it.
+func specFields(lines []string, from, end, indent int) []string {
+	var out []string
+	child := -1
+	for k := from; k <= end; k++ {
+		ci, ok := info(lines[k])
+		if !ok {
+			continue
+		}
+		if ci.content <= indent {
+			break
+		}
+		if child == -1 {
+			child = ci.content
+		}
+		if ci.content != child || ci.dash {
+			continue
+		}
+		km := reKey.FindStringSubmatch(ci.text)
+		if km == nil {
+			continue
+		}
+		v, _ := cleanValue(km[3])
+		switch v {
+		case "null", "~", "[]", "{}":
+			continue
+		case "":
+			// Block value: set only when the next content line is deeper,
+			// or is a list item at the same indent (YAML allows both).
+			set := false
+			for n := k + 1; n <= end; n++ {
+				ni, ok := info(lines[n])
+				if !ok {
+					continue
+				}
+				set = ni.content > child || (ni.dash && ni.lead == child)
+				break
+			}
+			if !set {
+				continue
+			}
+		}
+		out = append(out, "spec."+km[1])
+	}
+	return out
+}
+
+func hasField(r Resource, field string) bool { return contains(r.Fields, field) }
 
 func parseJSON(text, file string) ([]Resource, bool) {
 	var data any
@@ -229,6 +289,24 @@ func parseJSON(text, file string) ([]Resource, bool) {
 				}
 			}
 			r := Resource{File: file, APIVersion: stripControl(av), Kind: stripControl(kind)}
+			if spec, ok := o["spec"].(map[string]any); ok {
+				for k, v := range spec {
+					switch x := v.(type) {
+					case nil:
+						continue
+					case []any:
+						if len(x) == 0 {
+							continue
+						}
+					case map[string]any:
+						if len(x) == 0 {
+							continue
+						}
+					}
+					r.Fields = append(r.Fields, "spec."+stripControl(k))
+				}
+				sort.Strings(r.Fields)
+			}
 			if md, ok := o["metadata"].(map[string]any); ok {
 				name, _ := md["name"].(string)
 				ns, _ := md["namespace"].(string)

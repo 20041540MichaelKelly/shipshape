@@ -3,6 +3,8 @@
 // Guide: https://kubernetes.io/docs/reference/using-api/deprecation-guide/
 package check
 
+import "strings"
+
 // Rule describes one API version that is no longer served from release
 // v1.<Removed>. Versions are Kubernetes minor numbers (25 means v1.25).
 type Rule struct {
@@ -88,6 +90,55 @@ var Rules = []Rule{
 var Deprecations = []Deprecation{
 	{"v1", []string{"Endpoints"}, 33, "discovery.k8s.io/v1 EndpointSlice", "The Endpoints API is deprecated from v1.33 and the API server returns a warning. It is still served. Plan a move to EndpointSlice."},
 	{"v1", []string{"ComponentStatus"}, 19, "", "ComponentStatus has been deprecated since v1.19 and has no replacement API. Use component health endpoints instead."},
+}
+
+// The rules cover removals from FirstCovered through VerifiedThrough. A scan
+// outside that range still runs, but the report says what it cannot vouch
+// for, so a "ready" verdict is never stronger than the rules behind it.
+const (
+	FirstCovered    = 16
+	VerifiedThrough = 37 // newest release checked against the migration guide
+)
+
+// FieldDeprecation is a deprecated field on an API version that is still
+// served. The apiVersion line is fine; the field is what has to go.
+type FieldDeprecation struct {
+	APIVersion string
+	Kind       string
+	Field      string // dotted path, e.g. spec.externalIPs
+	Deprecated int
+	Repl       string
+	Notes      string
+}
+
+// FieldDeprecations lists deprecated fields that Shipshape detects.
+var FieldDeprecations = []FieldDeprecation{
+	{"v1", "Service", "spec.externalIPs", 36, "a LoadBalancer Service or a Gateway address",
+		"spec.externalIPs is deprecated from v1.36 (KEP-5707, CVE-2020-8554) and the API server warns when it is set. kube-proxy support is planned to be disabled by default from v1.40 at the earliest and removed from v1.43 at the earliest. Move the address to a type: LoadBalancer Service (for example with MetalLB) or a Gateway API Gateway, then enable the DenyServiceExternalIPs admission plugin."},
+}
+
+// configGroups are API groups used by tool and component configuration
+// files, not by objects applied to a cluster. Kustomize, kubelet,
+// kube-proxy, kubeadm and kind files often sit next to manifests, and
+// counting them would inflate the "ready" total.
+var configGroups = []string{
+	"kustomize.config.k8s.io", "config.kubernetes.io", "kubelet.config.k8s.io",
+	"kubeproxy.config.k8s.io", "kubescheduler.config.k8s.io", "apiserver.config.k8s.io",
+	"apiserver.k8s.io", "audit.k8s.io", "kubeadm.k8s.io", "kubectl.config.k8s.io",
+	"kind.x-k8s.io", "client.authentication.k8s.io",
+}
+
+// IsConfigFile reports whether an apiVersion and kind describe a
+// configuration file rather than a cluster resource.
+func IsConfigFile(apiVersion, kind string) bool {
+	if apiVersion == "v1" && kind == "Config" { // kubeconfig
+		return true
+	}
+	group, _, ok := strings.Cut(apiVersion, "/")
+	if !ok {
+		return false
+	}
+	return contains(configGroups, group)
 }
 
 func contains(list []string, s string) bool {
