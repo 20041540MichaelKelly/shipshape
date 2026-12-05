@@ -194,3 +194,10 @@ func TestHostileRepositoryContents(t *testing.T) {
 		t.Fatalf("report is not fenced with stop-commands:\n%s", out)
 	}
 }
+
+func TestVersionFlag(t *testing.T) {
+	var out, errb strings.Builder
+	if code := run([]string{"--version"}, strings.NewReader(""), &out, &errb); code != 0 || out.String() != "shipshape dev\n" {
+		t.Fatalf("code=%d out=%q err=%q", code, out.String(), errb.String())
+	}
+}

@@ -1,0 +1,25 @@
+name: Missing or wrong rule
+description: An API removal or deprecation Shipshape does not catch, or gets wrong
+labels: [rules]
+body:
+  - type: input
+    id: api
+    attributes:
+      label: apiVersion and kind
+      placeholder: flowcontrol.apiserver.k8s.io/v1beta3 FlowSchema
+    validations:
+      required: true
+  - type: input
+    id: release
+    attributes:
+      label: Release that deprecates or removes it
+      placeholder: v1.32
+    validations:
+      required: true
+  - type: input
+    id: source
+    attributes:
+      label: Source
+      description: Link to the Deprecated API Migration Guide, release notes or KEP
+    validations:
+      required: true

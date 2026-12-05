@@ -232,7 +232,7 @@ a{color:var(--accent)}
 <footer>
   <p>Rules follow the official Kubernetes Deprecated API Migration Guide and cover removals from v1.16 through v1.32, the most recent release that removed a core API, plus the v1 Endpoints and ComponentStatus deprecations and the Service <code>spec.externalIPs</code> field deprecation (v1.36). Kustomization, kubeconfig and component config files are recognised and left out of the counts.</p>
   <p>Not checked: custom resources from operators, alpha APIs, beta APIs that a cluster serves only when explicitly enabled, feature gates and component flags, and objects already in a live cluster. Scanning the manifests you deploy is deliberate: a cluster reports objects in its preferred API version, not the one they were written in, so a live scan can miss old versions or flag fixed ones.</p>
-  <p hidden>Run the same check on every pull request with the <a id="repoLink" href="#">CLI and GitHub Action</a>.</p>
+  <p hidden>Run the same check on every pull request with the <a id="repoLink" href="#">CLI and GitHub Action</a>. Shipshape is open source (AGPL-3.0). If it helps you, <a id="starLink" href="#">give it a star on GitHub</a>.</p>
   <p>Shipshape reads the <code>apiVersion</code> and <code>kind</code> of each resource. Render Helm charts with <code>helm template</code> first so templated values are resolved.</p>
 </footer>
 </div>
@@ -600,6 +600,7 @@ var SITE = {
   if (/^https:\/\//.test(SITE.repoUrl)) {
     var repo = document.getElementById("repoLink");
     repo.href = SITE.repoUrl; repo.parentNode.hidden = false;
+    document.getElementById("starLink").href = SITE.repoUrl;
   }
 
   var EXAMPLE = [
