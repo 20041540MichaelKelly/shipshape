@@ -64,7 +64,7 @@ func TestExternalIPsDetected(t *testing.T) {
 	if !strings.Contains(md, "`spec.externalIPs`") || !strings.Contains(md, "Field deprecated since v1.36") {
 		t.Errorf("markdown does not name the field:\n%s", md)
 	}
-	if out, err := SARIF(ev, 33); err != nil || !strings.Contains(out, "deprecated-field/v1/Service/spec.externalIPs") {
+	if out, err := SARIF(ev, 33); err != nil || !strings.Contains(out, "field/service-externalips") {
 		t.Errorf("sarif rule id missing: %v", err)
 	}
 }

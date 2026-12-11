@@ -67,7 +67,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	fl.SetOutput(stderr)
 	current := fl.String("current", "", "Kubernetes version the cluster runs now, e.g. 1.24 (required)")
 	target := fl.String("target", "", "Kubernetes version you are upgrading to, e.g. 1.33 (required)")
-	format := fl.String("format", "text", "report format: text, markdown, github or sarif (sarif needs the Team plan)")
+	format := fl.String("format", "text", "report format: text, markdown, github, json or sarif (sarif needs the Team plan)")
 	prComment := fl.Bool("pr-comment", false, "post the report as one pull request comment, kept up to date (Team plan)")
 	failOn := fl.String("fail-on", "blocker", "exit 1 on: blocker, deprecated or none")
 	fix := fl.Bool("fix", false, "rewrite files in place where only the apiVersion line changes")
@@ -98,9 +98,9 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return fail(fmt.Sprintf("--target (1.%d) must be newer than --current (1.%d)", tgt, cur))
 	}
 	switch *format {
-	case "text", "markdown", "github", "sarif":
+	case "text", "markdown", "github", "sarif", "json":
 	default:
-		return fail("--format must be text, markdown, github or sarif")
+		return fail("--format must be text, markdown, github, json or sarif")
 	}
 	switch *failOn {
 	case "blocker", "deprecated", "none":
@@ -256,6 +256,12 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		}
 	case "sarif":
 		out, err := check.SARIF(res, cur)
+		if err != nil {
+			return fail(err.Error())
+		}
+		fmt.Fprint(stdout, out)
+	case "json":
+		out, err := check.JSON(res, cur, tgt)
 		if err != nil {
 			return fail(err.Error())
 		}

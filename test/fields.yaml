@@ -1,0 +1,127 @@
+# Field rule cases shared by the Go tests and test/web-engine.js.
+# Line numbers matter: the tests check that findings point at the field.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: docs
+  annotations:
+    seccomp.security.alpha.kubernetes.io/pod: runtime/default
+spec:
+  selector:
+    matchLabels: {app: docs}
+  template:
+    metadata:
+      labels: {app: docs}
+      annotations:
+        seccomp.security.alpha.kubernetes.io/pod: runtime/default
+    spec:
+      containers:
+      - name: web
+        image: nginx
+      volumes:
+      - name: gitRepo
+        emptyDir: {}
+      - name: site
+        gitRepo:
+          repository: https://example.com/site.git
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: backup
+spec:
+  schedule: "0 3 * * *"
+  jobTemplate:
+    spec:
+      template:
+        metadata:
+          annotations: {container.apparmor.security.beta.kubernetes.io/dump: runtime/default}
+        spec:
+          restartPolicy: OnFailure
+          containers:
+            - name: dump
+              image: busybox
+          volumes:
+            - name: data
+              rbd:
+                monitors: ["10.0.0.1:6789"]
+                image: backups
+---
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: shared
+spec:
+  capacity: {storage: 10Gi}
+  accessModes: [ReadWriteMany]
+  cephfs:
+    monitors: ["10.0.0.1:6789"]
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: legacy-ebs
+spec:
+  containers:
+  - name: app
+    image: busybox
+  volumes:
+  - name: disk
+    awsElasticBlockStore:
+      volumeID: vol-0123456789abcdef0
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: shop
+  annotations:
+    nginx.ingress.kubernetes.io/rewrite-target: /
+spec:
+  ingressClassName: nginx
+  rules: []
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: api
+  annotations: {"nginx.ingress.kubernetes.io/ssl-redirect": "true"}
+spec:
+  ingressClassName: other
+---
+apiVersion: networking.k8s.io/v1
+kind: IngressClass
+metadata:
+  name: nginx
+spec:
+  controller: k8s.io/ingress-nginx
+---
+apiVersion: networking.k8s.io/v1
+kind: IngressClass
+metadata:
+  name: traefik
+spec:
+  controller: traefik.io/ingress-controller
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: not-a-pod
+data:
+  pod.yaml: |
+    volumes:
+    - name: x
+      gitRepo:
+        repository: https://example.com/x.git
+  note: >
+    nginx.ingress.kubernetes.io/rewrite-target: /
+---
+apiVersion: extensions/v1beta1
+kind: Deployment
+metadata:
+  name: old-and-gitrepo
+spec:
+  template:
+    spec:
+      volumes:
+      - name: code
+        gitRepo: {repository: "https://example.com/code.git"}

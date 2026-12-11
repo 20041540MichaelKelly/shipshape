@@ -3,7 +3,10 @@
 // Guide: https://kubernetes.io/docs/reference/using-api/deprecation-guide/
 package check
 
-import "strings"
+import (
+	"fmt"
+	"strings"
+)
 
 // Rule describes one API version that is no longer served from release
 // v1.<Removed>. Versions are Kubernetes minor numbers (25 means v1.25).
@@ -100,21 +103,181 @@ const (
 	VerifiedThrough = 37 // newest release checked against the migration guide
 )
 
-// FieldDeprecation is a deprecated field on an API version that is still
-// served. The apiVersion line is fine; the field is what has to go.
-type FieldDeprecation struct {
-	APIVersion string
-	Kind       string
-	Field      string // dotted path, e.g. spec.externalIPs
-	Deprecated int
-	Repl       string
-	Notes      string
+// Effect says what happens to a resource that still uses a field.
+type Effect int
+
+const (
+	Breaks      Effect = iota // stops working from Removed: pods fail to start or objects fail
+	Ignored                   // silently has no effect from Removed
+	NeedsDriver               // in-tree driver removed in Removed; works only with the CSI driver installed
+	Advisory                  // deprecated from Deprecated, or retired when Deprecated is 0
+)
+
+// FieldRule flags a field, volume type or annotation inside a resource whose
+// apiVersion is still served. Paths are dotted, with "[]" for list items.
+// {pod} stands for the pod spec and {podmeta} for the pod metadata of
+// whatever kind holds a pod template. A path ending in * matches by prefix.
+// The JSON names are those of FIELD_RULES in web/index.html.
+type FieldRule struct {
+	ID         string   `json:"id"`
+	Kinds      []string `json:"kinds"`
+	Paths      []string `json:"paths"`
+	Value      string   `json:"value,omitempty"` // when set, the field must hold exactly this value
+	Deprecated int      `json:"deprecated,omitempty"`
+	Removed    int      `json:"removed,omitempty"`
+	Effect     Effect   `json:"effect"`
+	Subject    string   `json:"subject"`         // what the report says is used
+	Label      string   `json:"label,omitempty"` // status text for Advisory findings
+	Repl       string   `json:"repl"`
+	Notes      string   `json:"notes"`
 }
 
-// FieldDeprecations lists deprecated fields that Shipshape detects.
-var FieldDeprecations = []FieldDeprecation{
-	{"v1", "Service", "spec.externalIPs", 36, "a LoadBalancer Service or a Gateway address",
-		"spec.externalIPs is deprecated from v1.36 (KEP-5707, CVE-2020-8554) and the API server warns when it is set. kube-proxy support is planned to be disabled by default from v1.40 at the earliest and removed from v1.43 at the earliest. Move the address to a type: LoadBalancer Service (for example with MetalLB) or a Gateway API Gateway, then enable the DenyServiceExternalIPs admission plugin."},
+// PodKinds hold a pod spec, directly or in a template.
+var PodKinds = []string{"Pod", "PodTemplate", "ReplicationController", "ReplicaSet", "Deployment", "StatefulSet", "DaemonSet", "Job", "CronJob"}
+
+// podRoots maps a kind to where its pod spec and pod metadata live.
+var podRoots = map[string][2]string{
+	"Pod":                   {"spec", "metadata"},
+	"PodTemplate":           {"template.spec", "template.metadata"},
+	"ReplicationController": {"spec.template.spec", "spec.template.metadata"},
+	"ReplicaSet":            {"spec.template.spec", "spec.template.metadata"},
+	"Deployment":            {"spec.template.spec", "spec.template.metadata"},
+	"StatefulSet":           {"spec.template.spec", "spec.template.metadata"},
+	"DaemonSet":             {"spec.template.spec", "spec.template.metadata"},
+	"Job":                   {"spec.template.spec", "spec.template.metadata"},
+	"CronJob":               {"spec.jobTemplate.spec.template.spec", "spec.jobTemplate.spec.template.metadata"},
+}
+
+var volumeKinds = append(append([]string{}, PodKinds...), "PersistentVolume")
+
+// goneVolume is an in-tree volume type that no longer works at all: there
+// is no CSI migration, so pods that mount it fail to start.
+func goneVolume(typ string, deprecated, removed int, repl string) FieldRule {
+	return FieldRule{
+		ID: "volume-" + strings.ToLower(typ), Kinds: volumeKinds,
+		Paths:      []string{"{pod}.volumes[]." + typ, "spec." + typ},
+		Deprecated: deprecated, Removed: removed, Effect: Breaks,
+		Subject: typ + " volume", Repl: repl,
+		Notes: fmt.Sprintf("The in-tree %s volume plugin is not available from v1.%d and has no CSI migration, so pods that mount it fail to start. Move the data to a volume from a CSI driver, then update the pod spec or PersistentVolume.", typ, removed),
+	}
+}
+
+// migratedVolume is an in-tree volume type whose driver was removed;
+// Kubernetes redirects it to a CSI driver that must be installed.
+func migratedVolume(typ string, removed int, driver string) FieldRule {
+	return FieldRule{
+		ID: "volume-" + strings.ToLower(typ), Kinds: volumeKinds,
+		Paths:   []string{"{pod}.volumes[]." + typ, "spec." + typ},
+		Removed: removed, Effect: NeedsDriver,
+		Subject: typ + " volume", Repl: "the " + driver + " CSI driver",
+		Notes: fmt.Sprintf("The in-tree %s driver is removed from v1.%d. Kubernetes redirects these volumes to the %s CSI driver, so they keep working only if that driver is installed in the cluster. Check it is installed before you upgrade, and use it directly for new volumes.", typ, removed, driver),
+	}
+}
+
+// FieldRules lists the fields, volume types and annotations Shipshape
+// detects. Sources: the v1.36 release notes (externalIPs, gitRepo), the
+// Volumes and Persistent Volumes pages of the Kubernetes docs (in-tree
+// volume types), the Ingress NGINX retirement notice, and the API server's
+// own warnings for seccomp and AppArmor annotations.
+var FieldRules = []FieldRule{
+	{ID: "service-externalips", Kinds: []string{"Service"}, Paths: []string{"spec.externalIPs"}, Deprecated: 36, Effect: Advisory,
+		Subject: "spec.externalIPs", Repl: "a LoadBalancer Service or a Gateway address",
+		Notes: "spec.externalIPs is deprecated from v1.36 (KEP-5707, CVE-2020-8554) and the API server warns when it is set. kube-proxy support is planned to be disabled by default from v1.40 at the earliest and removed from v1.43 at the earliest. Move the address to a type: LoadBalancer Service (for example with MetalLB) or a Gateway API Gateway, then enable the DenyServiceExternalIPs admission plugin."},
+	{ID: "volume-gitrepo", Kinds: PodKinds, Paths: []string{"{pod}.volumes[].gitRepo"}, Deprecated: 11, Removed: 36, Effect: Breaks,
+		Subject: "gitRepo volume", Repl: "an emptyDir volume filled by an init container (for example git-sync)",
+		Notes: "The gitRepo volume driver is permanently disabled from v1.36 (KEP-5040) and cannot be turned back on. The API server still accepts the object, so kubectl apply succeeds, but the kubelet will not start the pod. Clone the repository in an init container into an emptyDir volume, or run git-sync as a sidecar."},
+	goneVolume("photonPersistentDisk", 0, 16, "a volume from a CSI driver"),
+	goneVolume("scaleIO", 0, 22, "a volume from a CSI driver (for example Dell PowerFlex)"),
+	goneVolume("flocker", 0, 25, "a volume from a CSI driver"),
+	goneVolume("quobyte", 0, 25, "a volume from a CSI driver"),
+	goneVolume("storageos", 0, 25, "a volume from a CSI driver"),
+	goneVolume("glusterfs", 0, 26, "a volume from a CSI driver"),
+	goneVolume("cephfs", 28, 31, "the Ceph CSI driver (cephfs.csi.ceph.com)"),
+	goneVolume("rbd", 28, 31, "the Ceph CSI driver (rbd.csi.ceph.com)"),
+	migratedVolume("cinder", 26, "cinder.csi.openstack.org"),
+	migratedVolume("awsElasticBlockStore", 27, "ebs.csi.aws.com"),
+	migratedVolume("azureDisk", 27, "disk.csi.azure.com"),
+	migratedVolume("gcePersistentDisk", 28, "pd.csi.storage.gke.io"),
+	migratedVolume("azureFile", 30, "file.csi.azure.com"),
+	migratedVolume("vsphereVolume", 30, "csi.vsphere.vmware.com"),
+	migratedVolume("portworxVolume", 36, "pxd.portworx.com"),
+	{ID: "ingress-nginx-annotations", Kinds: []string{"Ingress"}, Paths: []string{"metadata.annotations.nginx.ingress.kubernetes.io/*"}, Effect: Advisory,
+		Subject: "Ingress NGINX annotations", Label: "Controller retired", Repl: "Gateway API (HTTPRoute) or another maintained Ingress controller",
+		Notes: "The community Ingress NGINX controller was retired on 24 March 2026: no further releases, bug fixes or security patches. nginx.ingress.kubernetes.io annotations only work with that controller. Plan a move to Gateway API or another maintained controller, and find an equivalent for each annotation you rely on."},
+	{ID: "ingress-nginx-class", Kinds: []string{"IngressClass"}, Paths: []string{"spec.controller"}, Value: "k8s.io/ingress-nginx", Effect: Advisory,
+		Subject: "Ingress NGINX controller", Label: "Controller retired", Repl: "Gateway API (GatewayClass) or another maintained Ingress controller",
+		Notes: "The community Ingress NGINX controller was retired on 24 March 2026: no further releases, bug fixes or security patches. Every Ingress that uses this class depends on it. Plan a move to Gateway API or another maintained controller."},
+	{ID: "seccomp-annotation", Kinds: PodKinds, Paths: []string{"{podmeta}.annotations.seccomp.security.alpha.kubernetes.io/pod", "{podmeta}.annotations.container.seccomp.security.alpha.kubernetes.io/*"}, Deprecated: 19, Removed: 25, Effect: Ignored,
+		Subject: "seccomp annotation", Repl: "securityContext.seccompProfile",
+		Notes: "Seccomp annotations are deprecated since v1.19 and have no effect from v1.25, so the container can run without the profile you meant to apply. Set securityContext.seccompProfile on the pod or container and remove the annotation."},
+	{ID: "apparmor-annotation", Kinds: PodKinds, Paths: []string{"{podmeta}.annotations.container.apparmor.security.beta.kubernetes.io/*"}, Deprecated: 30, Effect: Advisory,
+		Subject: "AppArmor annotation", Label: "Annotation deprecated since v1.30", Repl: "securityContext.appArmorProfile",
+		Notes: "AppArmor annotations are deprecated from v1.30, when the securityContext.appArmorProfile field became stable. Set the field on the pod or container and remove the annotation."},
+}
+
+// expand resolves {pod} and {podmeta} for a kind; ok is false when the kind
+// has no pod template.
+func expand(path, kind string) (string, bool) {
+	if !strings.Contains(path, "{pod") {
+		return path, true
+	}
+	roots, ok := podRoots[kind]
+	if !ok {
+		return "", false
+	}
+	return strings.NewReplacer("{podmeta}", roots[1], "{pod}", roots[0]).Replace(path), true
+}
+
+// unset reports values the API server treats as not set.
+func unset(v string) bool {
+	switch v {
+	case "", "null", "~", "[]", "{}":
+		return true
+	}
+	return false
+}
+
+// Match returns the line of the first entry in r that the rule matches.
+func (fr FieldRule) Match(r Resource) (line int, ok bool) {
+	if !contains(fr.Kinds, r.Kind) {
+		return 0, false
+	}
+	for _, pat := range fr.Paths {
+		pat, ok := expand(pat, r.Kind)
+		if !ok {
+			continue
+		}
+		prefix := strings.HasSuffix(pat, "*")
+		pat = strings.TrimSuffix(pat, "*")
+		for i, e := range r.Entries {
+			if prefix {
+				if !strings.HasPrefix(e.Path, pat) || (fr.Value != "" && e.Value != fr.Value) {
+					continue
+				}
+				return e.Line, true
+			}
+			if e.Path != pat {
+				continue
+			}
+			if fr.Value != "" {
+				if e.Value == fr.Value {
+					return e.Line, true
+				}
+				continue
+			}
+			if !unset(e.Value) {
+				return e.Line, true
+			}
+			// A block counts as set when it has children.
+			if i+1 < len(r.Entries) {
+				next := r.Entries[i+1].Path
+				if strings.HasPrefix(next, pat+".") || strings.HasPrefix(next, pat+"[]") {
+					return e.Line, true
+				}
+			}
+		}
+	}
+	return 0, false
 }
 
 // configGroups are API groups used by tool and component configuration

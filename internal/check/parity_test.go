@@ -1,8 +1,10 @@
 package check
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
+	"reflect"
 	"regexp"
 	"strconv"
 	"strings"
@@ -49,9 +51,25 @@ func TestWebRulesMatchGo(t *testing.T) {
 	if b, _ := strconv.Atoi(m[2]); b != VerifiedThrough {
 		t.Errorf("web VERIFIED_THROUGH = %d, Go = %d", b, VerifiedThrough)
 	}
-	for _, fd := range FieldDeprecations {
-		if !strings.Contains(html, `field: "`+fd.Field+`", deprecated: `+strconv.Itoa(fd.Deprecated)) {
-			t.Errorf("field deprecation %s missing from web/index.html", fd.Field)
-		}
+
+	// FIELD_RULES is strict JSON between two markers, so it can be compared
+	// field by field.
+	fm := regexp.MustCompile(`(?s)/\*field-rules\*/(.*?)/\*end-field-rules\*/`).FindStringSubmatch(html)
+	if fm == nil {
+		t.Fatal("FIELD_RULES markers not found in web/index.html")
+	}
+	var webFields []FieldRule
+	if err := json.Unmarshal([]byte(fm[1]), &webFields); err != nil {
+		t.Fatalf("FIELD_RULES is not valid JSON: %v", err)
+	}
+	if !reflect.DeepEqual(webFields, FieldRules) {
+		want, _ := json.MarshalIndent(FieldRules, "", "  ")
+		t.Errorf("web FIELD_RULES and rules.go differ. Paste this between the markers in web/index.html:\n%s", want)
+	}
+	pm := regexp.MustCompile(`(?s)/\*pod-roots\*/(.*?)/\*end-pod-roots\*/`).FindStringSubmatch(html)
+	var webRoots map[string][2]string
+	if pm == nil || json.Unmarshal([]byte(pm[1]), &webRoots) != nil || !reflect.DeepEqual(webRoots, podRoots) {
+		want, _ := json.Marshal(podRoots)
+		t.Errorf("web POD_ROOTS and rules.go differ. Want:\n%s", want)
 	}
 }
