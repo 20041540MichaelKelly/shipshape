@@ -1,0 +1,14 @@
+# Use from another repository's .pre-commit-config.yaml:
+#
+#   - repo: https://github.com/20041540MichaelKelly/shipshape
+#     rev: v1.1.0
+#     hooks:
+#       - id: shipshape
+#         args: [--current=1.30, --target=1.36]
+- id: shipshape
+  name: Shipshape Kubernetes upgrade check
+  description: Fail when manifests use APIs, volume types or fields the target Kubernetes release no longer supports.
+  entry: shipshape
+  language: golang
+  files: \.(ya?ml|json)$
+  require_serial: true
