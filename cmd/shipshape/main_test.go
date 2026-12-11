@@ -201,3 +201,30 @@ func TestVersionFlag(t *testing.T) {
 		t.Fatalf("code=%d out=%q err=%q", code, out.String(), errb.String())
 	}
 }
+
+func TestJSONFormat(t *testing.T) {
+	var out, errb strings.Builder
+	code := run([]string{"--current", "1.35", "--target", "1.36", "--format", "json", "../../test/fields.yaml"}, strings.NewReader(""), &out, &errb)
+	if code != 1 {
+		t.Fatalf("exit code %d, want 1 (blockers); stderr: %s", code, errb.String())
+	}
+	var doc struct {
+		SchemaVersion int `json:"schemaVersion"`
+		Findings      []struct {
+			Rule string `json:"rule"`
+			Line int    `json:"line"`
+		} `json:"findings"`
+	}
+	if err := json.Unmarshal([]byte(out.String()), &doc); err != nil {
+		t.Fatalf("not JSON: %v\n%s", err, out.String())
+	}
+	found := false
+	for _, f := range doc.Findings {
+		if f.Rule == "field/volume-gitrepo" && f.Line == 25 {
+			found = true
+		}
+	}
+	if doc.SchemaVersion != 1 || !found {
+		t.Errorf("gitRepo finding at line 25 missing: %+v", doc)
+	}
+}

@@ -23,7 +23,13 @@ for it. Rules live in two places that must match:
 1. `internal/check/rules.go`
 2. the `RULES` array in `web/index.html` (the in-browser checker)
 
-`go test ./...` fails if the two differ. Each rule should cite its section of
+`go test ./...` fails if the two differ.
+
+Fields, volume types and annotations are `FieldRules` in `rules.go` and
+`FIELD_RULES` in `web/index.html`. `FIELD_RULES` is strict JSON between two
+markers; when it differs from Go, `go test` prints the JSON to paste. Add a
+case for a new field rule to `test/fields.yaml` and to the expectations in
+both `internal/check/fields_test.go` and `test/web-engine.js`. Each rule should cite its section of
 the [Deprecated API Migration Guide](https://kubernetes.io/docs/reference/using-api/deprecation-guide/).
 When you have checked a new release, raise `VerifiedThrough` in `rules.go`
 and `VERIFIED_THROUGH` and `MAX_VER` in `web/index.html`.

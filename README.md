@@ -5,9 +5,11 @@
 [![License: AGPL v3](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
 [![GitHub stars](https://img.shields.io/github/stars/20041540MichaelKelly/shipshape?style=social)](https://github.com/20041540MichaelKelly/shipshape/stargazers)
 
-Find the Kubernetes API versions in your manifests that stop being served
-between the release you run and the release you are upgrading to. Run it
-locally, or as a GitHub Action that fails a pull request on blockers.
+Find what in your Kubernetes manifests stops working between the release you
+run and the release you are upgrading to: API versions that are no longer
+served, volume types the kubelet no longer mounts, and deprecated fields and
+annotations. Run it locally, as a pre-commit hook, or as a GitHub Action that
+fails a pull request on blockers.
 
 No dependencies beyond the Go standard library. Nothing leaves your machine.
 
@@ -98,7 +100,12 @@ shipshape --current 1.24 --target 1.33 ./k8s
 helm template ./chart | shipshape --current 1.24 --target 1.33 -
 shipshape --current 1.24 --target 1.33 --format markdown ./k8s > report.md
 shipshape --current 1.24 --target 1.33 --fix ./k8s
+shipshape --current 1.35 --target 1.36 --format json ./k8s > report.json
 ```
+
+`--format json` gives a stable, versioned shape (`schemaVersion`) for
+scripts and dashboards: a summary, the verdict and one entry per finding
+with its rule id, file and line.
 
 `--fix` rewrites a file only where the apiVersion line is the single change
 needed. Anything with renamed fields or changed behaviour is reported and
@@ -107,18 +114,53 @@ left alone.
 Exit codes: `0` ready, `1` findings at or above `--fail-on`, `2` usage or
 read error.
 
+### pre-commit
+
+```yaml
+# .pre-commit-config.yaml
+repos:
+  - repo: https://github.com/20041540MichaelKelly/shipshape
+    rev: v1.1.0
+    hooks:
+      - id: shipshape
+        args: [--current=1.30, --target=1.36]
+```
+
+The hook checks the YAML and JSON files in each commit. pre-commit builds
+it from source with Go.
+
 ## What it checks
+
+### API versions
 
 Every core API removal in the official
 [Deprecated API Migration Guide](https://kubernetes.io/docs/reference/using-api/deprecation-guide/),
-from v1.16 through v1.32, checked against releases up to v1.37. Also:
+from v1.16 through v1.32, checked against releases up to v1.37, plus the
+`v1` Endpoints and ComponentStatus deprecations. When no single API version
+spans the upgrade (FlowSchema from 1.24 to 1.33, for example) it lists the
+steps to take.
 
-- the `v1` Endpoints and ComponentStatus deprecations;
-- the Service `spec.externalIPs` field deprecation from v1.36
-  ([KEP-5707](https://www.kubernetes.dev/resources/keps/5707/)), which matters
-  before kube-proxy stops supporting it (planned from v1.40 at the earliest);
-- multi-step migrations when no single API version spans the upgrade
-  (FlowSchema from 1.24 to 1.33, for example).
+### Fields, volumes and annotations
+
+No core API version has been removed since v1.32. What breaks upgrades now
+is inside the objects, and most of it still passes `kubectl apply`: the API
+server accepts the object and the pod fails later. Shipshape reads every
+field of Pods, pod templates (Deployments, StatefulSets, DaemonSets, Jobs,
+CronJobs and the rest), PersistentVolumes, Services, Ingresses and
+IngressClasses, and reports the line of the field.
+
+| Check | From | Result |
+|---|---|---|
+| `gitRepo` volumes ([KEP-5040](https://www.kubernetes.dev/resources/keps/5040/)) | v1.36 | **Breaks**: the kubelet will not start the pod |
+| In-tree `cephfs` and `rbd` volumes | v1.31 | **Breaks**: no CSI migration |
+| In-tree `glusterfs` (v1.26), `flocker`, `quobyte`, `storageos` (v1.25), `scaleIO` (v1.22), `photonPersistentDisk` (v1.16) | as listed | **Breaks** |
+| In-tree `cinder` (v1.26), `awsElasticBlockStore`, `azureDisk` (v1.27), `gcePersistentDisk` (v1.28), `azureFile`, `vsphereVolume` (v1.30), `portworxVolume` (v1.36) | as listed | Notice: works only with the matching CSI driver installed |
+| Service `spec.externalIPs` ([KEP-5707](https://www.kubernetes.dev/resources/keps/5707/)) | v1.36 | Notice: deprecated; kube-proxy support planned to end from v1.40 at the earliest |
+| Seccomp alpha annotations | v1.25 | Notice: ignored, so the profile is not applied |
+| AppArmor beta annotations | v1.30 | Notice: deprecated in favour of `securityContext.appArmorProfile` |
+| `nginx.ingress.kubernetes.io/*` annotations, IngressClass `k8s.io/ingress-nginx` | any release | Notice: [Ingress NGINX was retired](https://kubernetes.io/blog/2025/11/11/ingress-nginx-retirement/) on 24 March 2026 |
+
+A resource with several problems counts once, by its most serious one.
 
 Kustomization, kubeconfig, kind and component configuration files
 (`kubelet.config.k8s.io`, `kubeproxy.config.k8s.io` and similar) are
@@ -217,10 +259,13 @@ go test ./...
 go build ./cmd/shipshape
 ```
 
-Rules live in two places that must match: `internal/check/rules.go` and the
-`RULES` array in `web/index.html`, which runs the same check in the browser.
-`go test` fails if they differ, and `node test/web-engine.js web/index.html`
-runs the browser engine against the same cases as the Go tests.
+Rules live in two places that must match: `internal/check/rules.go` and
+`web/index.html`, which runs the same check in the browser. API rules are
+`Rules` and `RULES`; field rules are `FieldRules` and `FIELD_RULES`, which
+is strict JSON so `go test` can compare it and print the JSON to paste when
+the two differ. `node test/web-engine.js web/index.html` runs the browser
+engine against the same cases as the Go tests, including the shared
+`test/fields.yaml`.
 
 When a new Kubernetes release comes out, read its section of the Deprecated
 API Migration Guide, add a `Rule` for each removal (in both files), then raise
