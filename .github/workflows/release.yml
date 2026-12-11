@@ -2,6 +2,10 @@ name: Release
 on:
   push:
     tags: ["v*.*.*"]
+  # A release published from the GitHub web page creates its tag there; this
+  # makes sure the binaries are attached either way.
+  release:
+    types: [published]
   workflow_dispatch:
     inputs:
       tag:
@@ -11,11 +15,17 @@ on:
 permissions:
   contents: write
 
+# A tag push and a published release can fire for the same version: run
+# them one after the other. Uploads use --clobber, so the second is harmless.
+concurrency:
+  group: release-${{ inputs.tag || github.event.release.tag_name || github.ref_name }}
+  cancel-in-progress: false
+
 jobs:
   binaries:
     runs-on: ubuntu-latest
     env:
-      TAG: ${{ inputs.tag || github.ref_name }}
+      TAG: ${{ inputs.tag || github.event.release.tag_name || github.ref_name }}
     steps:
       - uses: actions/checkout@v7
         with:
