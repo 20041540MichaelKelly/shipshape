@@ -68,6 +68,43 @@ assert.strictEqual(ev.ignored, 4); assert.strictEqual(ev.scanned, 1); assert.str
 assert.strictEqual(E.coverage(24, 37).length, 0);
 const c = E.coverage(14, 38);
 assert(c[0].includes("before v1.16") && c[1].includes("Removals in v1.38 are"));
+// Field rules: the same fixture and expectations as fields_test.go.
+const path = require("path");
+const fieldsSrc = fs.readFileSync(path.join(__dirname, "fields.yaml"), "utf8");
+const id = f => f.rule ? "field/" + f.rule : (f.status === "notice" ? "deprecated-api/" : "removed-api/") + f.res.apiVersion + "/" + f.res.kind;
+const summarize = r => r.findings.map(f => `${f.res.kind}/${f.res.name} ${id(f)} ${E.label(f)} @${f.fieldLine || f.res.line || 0}`).sort();
+ev = E.evaluate(E.parseSource(fieldsSrc, "fields.yaml"), 35, 36);
+assert.deepStrictEqual(summarize(ev), [
+  "CronJob/backup field/apparmor-annotation Annotation deprecated since v1.30 @38",
+  "CronJob/backup field/volume-rbd Not working since v1.31 @46",
+  "Deployment/docs field/seccomp-annotation Ignored since v1.25 @16",
+  "Deployment/docs field/volume-gitrepo Breaks at v1.36 @25",
+  "Deployment/old-and-gitrepo field/volume-gitrepo Breaks at v1.36 @127",
+  "Deployment/old-and-gitrepo removed-api/extensions/v1beta1/Deployment Already not served on v1.16+ @118",
+  "Ingress/api field/ingress-nginx-annotations Controller retired @87",
+  "Ingress/shop field/ingress-nginx-annotations Controller retired @78",
+  "IngressClass/nginx field/ingress-nginx-class Controller retired @96",
+  "PersistentVolume/shared field/volume-cephfs Not working since v1.31 @57",
+  "Pod/legacy-ebs field/volume-awselasticblockstore In-tree driver removed in v1.27 @70",
+].sort());
+assert.deepStrictEqual([ev.scanned, ev.breaking, ev.deprecated, ev.ready], [10, 4, 4, 2]);
+let early = summarize(E.evaluate(E.parseSource(fieldsSrc, "fields.yaml"), 22, 24)).join("\n");
+assert(early.includes("Deployment/docs field/volume-gitrepo Deprecated, stops working in v1.36 @25"));
+assert(early.includes("Deployment/docs field/seccomp-annotation Deprecated since v1.19 @16"));
+assert(!early.includes("awselasticblockstore") && !early.includes("apparmor"));
+const later = summarize(E.evaluate(E.parseSource(fieldsSrc, "fields.yaml"), 30, 31)).join("\n");
+assert(later.includes("field/volume-rbd Breaks at v1.31") && later.includes("field/volume-cephfs Breaks at v1.31"));
+const jd = '{"apiVersion":"apps/v1","kind":"Deployment","metadata":{"name":"j"},"spec":{"template":{"metadata":{"annotations":{"container.seccomp.security.alpha.kubernetes.io/app":"runtime/default"}},"spec":{"volumes":[{"name":"gitRepo","emptyDir":{}},{"name":"src","gitRepo":{"repository":"x"}}]}}}}';
+assert.deepStrictEqual(summarize(E.evaluate(E.parseSource(jd, "d.json"), 35, 36)),
+  ["Deployment/j field/seccomp-annotation Ignored since v1.25 @0", "Deployment/j field/volume-gitrepo Breaks at v1.36 @0"]);
+assert(E.markdownReport(ev, 35, 36).includes("| Breaks at v1.36 | Deployment/docs | `gitRepo volume` |"));
+
+// Regressions: a block scalar as a list item, and nested flow mappings.
+const q = E.parseSource("apiVersion: v1\nkind: Pod\nmetadata:\n  name: q\n  annotations: {outer: {container.seccomp.security.alpha.kubernetes.io/a: x}}\nspec:\n  containers:\n  - args:\n    - |\n      volumes:\n      - gitRepo: {}\n    name: c\n", "q.yaml")[0].entries.map(e => e.path).join("\n");
+assert(!q.includes("args[].volumes"));
+assert(q.includes("metadata.annotations.outer.container.seccomp.security.alpha.kubernetes.io/a"));
+assert(q.includes("spec.containers[].name"));
+
 // The bundled example must still give the published numbers.
 const ex = html.match(/var EXAMPLE = \[([\s\S]*?)\]\.join/)[1];
 const exText = eval("[" + ex + "]").join("\n");

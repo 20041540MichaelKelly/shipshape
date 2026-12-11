@@ -2,6 +2,7 @@ package check
 
 import (
 	"encoding/json"
+	"fmt"
 	"regexp"
 	"sort"
 	"strings"
@@ -15,9 +16,19 @@ type Resource struct {
 	Kind       string
 	Name       string
 	Namespace  string
-	Nested     bool     // a reference inside another resource, e.g. scaleTargetRef
-	Templated  bool     // value still contains unrendered {{ }} template syntax
-	Fields     []string // spec fields set to a non-empty value, as "spec.<name>"
+	Nested     bool    // a reference inside another resource, e.g. scaleTargetRef
+	Templated  bool    // value still contains unrendered {{ }} template syntax
+	Entries    []Entry // every key and list item, for field rules
+}
+
+// Entry is one key or list item inside a resource, addressed by a dotted
+// path such as spec.template.spec.volumes[].gitRepo. Map keys are joined with
+// dots and list items add "[]", so an annotation key containing dots and a
+// slash still ends the path: metadata.annotations.example.com/key.
+type Entry struct {
+	Path  string
+	Value string // scalar value; "" for a mapping or list, "[]" or "{}" when empty
+	Line  int    // 1-based; 0 for JSON input
 }
 
 var (
@@ -30,8 +41,8 @@ var (
 	reName       = regexp.MustCompile(`^["']?name["']?\s*:\s*(.*)$`)
 	reNamespace  = regexp.MustCompile(`^["']?namespace["']?\s*:\s*(.*)$`)
 	reItems      = regexp.MustCompile(`^["']?items["']?\s*:`)
-	reSpec       = regexp.MustCompile(`^["']?spec["']?\s*:\s*(.*)$`)
-	reKey        = regexp.MustCompile(`^["']?([A-Za-z0-9_.-]+)["']?\s*:(\s+(.*))?$`)
+	reAnyKey     = regexp.MustCompile(`^(?:"([^"]*)"|'([^']*)'|([^\s:#'"{}\[\],][^:#]*?))\s*:(?:\s+(.*))?$`)
+	reBlockScal  = regexp.MustCompile(`^[|>][0-9+-]*(\s+#.*)?$`)
 	reComment    = regexp.MustCompile(`\s#`)
 )
 
@@ -137,8 +148,7 @@ func parseYAML(text, file string) []Resource {
 		}
 
 		var kind, name, ns string
-		var fields []string
-		var kindTemplated, haveKind, haveName, haveNS, haveSpec bool
+		var kindTemplated, haveKind, haveName, haveNS bool
 		for j := start; j <= end; j++ {
 			li, ok := info(lines[j])
 			if !ok || li.content != indent {
@@ -174,10 +184,6 @@ func parseYAML(text, file string) []Resource {
 					}
 				}
 			}
-			if reSpec.MatchString(li.text) && !haveSpec {
-				haveSpec = true
-				fields = specFields(lines, j+1, end, indent)
-			}
 		}
 		if kind == "" {
 			continue
@@ -205,61 +211,181 @@ func parseYAML(text, file string) []Resource {
 		if kind == "List" && apiVersion == "v1" {
 			continue
 		}
-		out = append(out, Resource{File: file, Line: i + 1, APIVersion: apiVersion, Kind: kind, Name: name, Namespace: ns, Nested: nested, Templated: avTemplated || kindTemplated, Fields: fields})
+		r := Resource{File: file, Line: i + 1, APIVersion: apiVersion, Kind: kind, Name: name, Namespace: ns, Nested: nested, Templated: avTemplated || kindTemplated}
+		if !nested {
+			r.Entries = walkYAML(lines, start, end, indent)
+		}
+		out = append(out, r)
 	}
 	return out
 }
 
-// specFields lists the direct children of a spec block (lines from..end,
-// spec key at indent) that hold a value. A key followed by nothing, null,
-// ~, [] or {} is treated as unset, as the API server would treat it.
-func specFields(lines []string, from, end, indent int) []string {
-	var out []string
-	child := -1
-	for k := from; k <= end; k++ {
-		ci, ok := info(lines[k])
+func joinPath(parent, key string) string {
+	if parent == "" {
+		return key
+	}
+	return parent + "." + key
+}
+
+// walkYAML lists every key and list item of the resource on lines
+// start..end whose top-level keys sit at column indent. It follows
+// indentation the way YAML does, skips the contents of block scalars (| and
+// >) so text inside a ConfigMap is not read as keys, and opens flow mappings
+// such as annotations: {a: b}.
+func walkYAML(lines []string, start, end, indent int) []Entry {
+	type frame struct {
+		col  int
+		path string
+		item bool
+	}
+	var out []Entry
+	var stack []frame
+	top := func() frame {
+		if len(stack) == 0 {
+			return frame{col: -1}
+		}
+		return stack[len(stack)-1]
+	}
+	skip := -1
+	for j := start; j <= end; j++ {
+		li, ok := info(lines[j])
 		if !ok {
 			continue
 		}
-		if ci.content <= indent {
-			break
+		if skip >= 0 {
+			if li.lead > skip {
+				continue
+			}
+			skip = -1
 		}
-		if child == -1 {
-			child = ci.content
+		text, col := li.text, li.content
+		if li.dash && li.lead >= indent {
+			for len(stack) > 0 && (top().col > li.lead || (top().col == li.lead && top().item)) {
+				stack = stack[:len(stack)-1]
+			}
+			if len(stack) == 0 {
+				continue
+			}
+			p := top().path + "[]"
+			stack = append(stack, frame{col: li.lead, path: p, item: true})
+			if reAnyKey.FindStringSubmatch(text) == nil {
+				v, _ := cleanValue(text)
+				if raw := strings.TrimSpace(text); reBlockScal.MatchString(raw) {
+					v, skip = raw[:1], li.lead
+				}
+				out = append(out, Entry{Path: p, Value: v, Line: j + 1})
+				continue
+			}
+			out = append(out, Entry{Path: p, Line: j + 1})
 		}
-		if ci.content != child || ci.dash {
-			continue
-		}
-		km := reKey.FindStringSubmatch(ci.text)
+		km := reAnyKey.FindStringSubmatch(text)
 		if km == nil {
 			continue
 		}
-		v, _ := cleanValue(km[3])
-		switch v {
-		case "null", "~", "[]", "{}":
-			continue
-		case "":
-			// Block value: set only when the next content line is deeper,
-			// or is a list item at the same indent (YAML allows both).
-			set := false
-			for n := k + 1; n <= end; n++ {
-				ni, ok := info(lines[n])
-				if !ok {
-					continue
-				}
-				set = ni.content > child || (ni.dash && ni.lead == child)
-				break
-			}
-			if !set {
-				continue
-			}
+		for len(stack) > 0 && top().col >= col {
+			stack = stack[:len(stack)-1]
 		}
-		out = append(out, "spec."+km[1])
+		key := stripControl(km[1] + km[2] + km[3])
+		p := joinPath(top().path, key)
+		raw := strings.TrimSpace(km[4])
+		v, _ := cleanValue(raw)
+		if reBlockScal.MatchString(raw) {
+			v, skip = raw[:1], col
+		}
+		out = append(out, Entry{Path: p, Value: v, Line: j + 1})
+		stack = append(stack, frame{col: col, path: p})
+		out = flowEntries(out, p, v, j+1, 0)
 	}
 	return out
 }
 
-func hasField(r Resource, field string) bool { return contains(r.Fields, field) }
+// flowEntries opens a flow mapping such as {a: b, c: {d: e}} written on one
+// line, a few levels deep.
+func flowEntries(out []Entry, path, v string, line, depth int) []Entry {
+	if depth > 4 || len(v) < 2 || v[0] != '{' || v[len(v)-1] != '}' {
+		return out
+	}
+	for _, part := range splitFlow(v[1 : len(v)-1]) {
+		fm := reAnyKey.FindStringSubmatch(strings.TrimSpace(part))
+		if fm == nil {
+			continue
+		}
+		fv, _ := cleanValue(fm[4])
+		fp := joinPath(path, stripControl(fm[1]+fm[2]+fm[3]))
+		out = append(out, Entry{Path: fp, Value: fv, Line: line})
+		out = flowEntries(out, fp, fv, line, depth+1)
+	}
+	return out
+}
+
+// splitFlow splits the inside of a flow mapping at top-level commas.
+func splitFlow(s string) []string {
+	var parts []string
+	depth, last := 0, 0
+	var quote byte
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		switch {
+		case quote != 0:
+			if c == quote {
+				quote = 0
+			}
+		case c == '"' || c == '\'':
+			quote = c
+		case c == '{' || c == '[':
+			depth++
+		case c == '}' || c == ']':
+			depth--
+		case c == ',' && depth == 0:
+			parts = append(parts, s[last:i])
+			last = i + 1
+		}
+	}
+	return append(parts, s[last:])
+}
+
+// jsonScalar renders a JSON value the way walkYAML records YAML values.
+func jsonScalar(v any) string {
+	switch x := v.(type) {
+	case nil:
+		return "null"
+	case string:
+		return stripControl(x)
+	case map[string]any:
+		if len(x) == 0 {
+			return "{}"
+		}
+		return ""
+	case []any:
+		if len(x) == 0 {
+			return "[]"
+		}
+		return ""
+	}
+	return fmt.Sprint(v)
+}
+
+func walkJSON(prefix string, v any, out *[]Entry) {
+	switch x := v.(type) {
+	case map[string]any:
+		keys := make([]string, 0, len(x))
+		for k := range x {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		for _, k := range keys {
+			p := joinPath(prefix, stripControl(k))
+			*out = append(*out, Entry{Path: p, Value: jsonScalar(x[k])})
+			walkJSON(p, x[k], out)
+		}
+	case []any:
+		for _, e := range x {
+			p := prefix + "[]"
+			*out = append(*out, Entry{Path: p, Value: jsonScalar(e)})
+			walkJSON(p, e, out)
+		}
+	}
+}
 
 func parseJSON(text, file string) ([]Resource, bool) {
 	var data any
@@ -289,24 +415,7 @@ func parseJSON(text, file string) ([]Resource, bool) {
 				}
 			}
 			r := Resource{File: file, APIVersion: stripControl(av), Kind: stripControl(kind)}
-			if spec, ok := o["spec"].(map[string]any); ok {
-				for k, v := range spec {
-					switch x := v.(type) {
-					case nil:
-						continue
-					case []any:
-						if len(x) == 0 {
-							continue
-						}
-					case map[string]any:
-						if len(x) == 0 {
-							continue
-						}
-					}
-					r.Fields = append(r.Fields, "spec."+stripControl(k))
-				}
-				sort.Strings(r.Fields)
-			}
+			walkJSON("", o, &r.Entries)
 			if md, ok := o["metadata"].(map[string]any); ok {
 				name, _ := md["name"].(string)
 				ns, _ := md["namespace"].(string)
