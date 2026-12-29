@@ -13,7 +13,8 @@
   CustomResourceDefinition (v1.31), and an autoscaler whose target has no API
   group (v1.34).
 - Volumes and names written inline, such as `- {name: src, gitRepo: {...}}`
-  and `metadata: {name: x}`, are now read.
+  and `metadata: {name: x}`, are now read, also when they run over several
+  lines or hold quotes and commas.
 - Team licences are fetched from https://shipshapek8s.com.
 
 ### Website
