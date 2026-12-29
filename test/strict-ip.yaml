@@ -1,0 +1,70 @@
+# IP and CIDR values the API server rejects from v1.36 (KEP-4858).
+# Line numbers matter: the tests check that findings point at the value.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: office
+spec:
+  podSelector: {}
+  ingress:
+  - from:
+    - ipBlock: {cidr: 203.0.113.9/24}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: egress-list
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - ipBlock:
+            cidr: 10.0.0.0/8
+            except:
+              - 10.1.0.0/16
+              - 10.2.3.0/16
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: fine
+spec:
+  podSelector: {}
+  ingress:
+  - from:
+    - ipBlock:
+        cidr: 10.0.0.0/8
+        except: [10.1.0.0/16]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: lb
+spec:
+  type: LoadBalancer
+  selector: {app: web}
+  ports: [{port: 443}]
+  loadBalancerSourceRanges: [198.51.100.0/24, 198.51.100.7/28]
+---
+# Not matched by a selector, so its addresses are written by hand.
+# (An Endpoints object is also deprecated from v1.33.)
+apiVersion: v1
+kind: Endpoints
+metadata:
+  name: legacy
+subsets:
+- addresses: [{ip: 10.0.0.9}]
+  notReadyAddresses: [{ip: 10.0.0.8}]
+- addresses:
+  - ip: 010.0.0.10
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: hosts
+spec:
+  hostAliases:
+  - {ip: 127.0.0.001, hostnames: [local.test]}
+  containers:
+  - {name: app, image: busybox}

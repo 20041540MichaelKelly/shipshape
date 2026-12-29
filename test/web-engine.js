@@ -65,9 +65,9 @@ metadata: {name: real}
 `;
 ev = E.evaluate(E.parseSource(cfg, "k.yaml"), 30, 33);
 assert.strictEqual(ev.ignored, 4); assert.strictEqual(ev.scanned, 1); assert.strictEqual(ev.ready, 1);
-assert.strictEqual(E.coverage(24, 37).length, 0);
-const c = E.coverage(14, 38);
-assert(c[0].includes("before v1.16") && c[1].includes("Removals in v1.38 are"));
+assert.strictEqual(E.coverage(24, 38).length, 0);
+const c = E.coverage(14, 39);
+assert(c[0].includes("before v1.16") && c[1].includes("Removals in v1.39 are"));
 // Field rules: the same fixture and expectations as fields_test.go.
 const path = require("path");
 const fieldsSrc = fs.readFileSync(path.join(__dirname, "fields.yaml"), "utf8");
@@ -98,6 +98,27 @@ const jd = '{"apiVersion":"apps/v1","kind":"Deployment","metadata":{"name":"j"},
 assert.deepStrictEqual(summarize(E.evaluate(E.parseSource(jd, "d.json"), 35, 36)),
   ["Deployment/j field/seccomp-annotation Ignored since v1.25 @0", "Deployment/j field/volume-gitrepo Breaks at v1.36 @0"]);
 assert(E.markdownReport(ev, 35, 36).includes("| Breaks at v1.36 | Deployment/docs | `gitRepo volume` |"));
+
+// Strict IP and CIDR values: the same table and fixture as ip_test.go.
+JSON.parse(fs.readFileSync(path.join(__dirname, "addresses.json"), "utf8")).forEach(c => {
+  assert.strictEqual(E.looseValue("ip", c.value), c.ip, "ip " + c.value);
+  assert.strictEqual(E.looseValue("cidr", c.value), c.cidr, "cidr " + c.value);
+});
+const strictSrc = fs.readFileSync(path.join(__dirname, "strict-ip.yaml"), "utf8");
+assert.deepStrictEqual(summarize(E.evaluate(E.parseSource(strictSrc, "strict-ip.yaml"), 35, 36)), [
+  "Endpoints/legacy deprecated-api/v1/Endpoints Deprecated since v1.33 @52",
+  "Endpoints/legacy field/strict-ip Breaks at v1.36 @60",
+  "NetworkPolicy/egress-list field/strict-cidr Breaks at v1.36 @26",
+  "NetworkPolicy/office field/strict-cidr Breaks at v1.36 @11",
+  "Pod/hosts field/strict-ip Breaks at v1.36 @68",
+  "Service/lb field/strict-cidr Breaks at v1.36 @48",
+].sort());
+const before = E.evaluate(E.parseSource(strictSrc, "strict-ip.yaml"), 33, 35);
+assert.deepStrictEqual([before.breaking, before.deprecated], [0, 5]);
+
+const inline = "apiVersion: v1\nkind: Pod\nmetadata: {name: inline}\nspec:\n  volumes:\n  - {name: src, gitRepo: {repository: \"https://example.com/a.git\"}}\n  containers: [{name: app, image: busybox}]\n";
+assert.deepStrictEqual(summarize(E.evaluate(E.parseSource(inline, "i.yaml"), 35, 36)), ["Pod/inline field/volume-gitrepo Breaks at v1.36 @6"]);
+assert(E.parseSource(inline, "i.yaml")[0].entries.some(e => e.path === "spec.containers[].image" && e.value === "busybox"));
 
 // Regressions: a block scalar as a list item, and nested flow mappings.
 const q = E.parseSource("apiVersion: v1\nkind: Pod\nmetadata:\n  name: q\n  annotations: {outer: {container.seccomp.security.alpha.kubernetes.io/a: x}}\nspec:\n  containers:\n  - args:\n    - |\n      volumes:\n      - gitRepo: {}\n    name: c\n", "q.yaml")[0].entries.map(e => e.path).join("\n");

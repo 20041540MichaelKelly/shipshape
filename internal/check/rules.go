@@ -100,7 +100,7 @@ var Deprecations = []Deprecation{
 // for, so a "ready" verdict is never stronger than the rules behind it.
 const (
 	FirstCovered    = 16
-	VerifiedThrough = 37 // newest release checked against the migration guide
+	VerifiedThrough = 38 // newest release checked against the migration guide
 )
 
 // Effect says what happens to a resource that still uses a field.
@@ -123,6 +123,7 @@ type FieldRule struct {
 	Kinds      []string `json:"kinds"`
 	Paths      []string `json:"paths"`
 	Value      string   `json:"value,omitempty"` // when set, the field must hold exactly this value
+	Check      string   `json:"check,omitempty"` // "ip" or "cidr": only values that strict validation rejects
 	Deprecated int      `json:"deprecated,omitempty"`
 	Removed    int      `json:"removed,omitempty"`
 	Effect     Effect   `json:"effect"`
@@ -174,8 +175,11 @@ func migratedVolume(typ string, removed int, driver string) FieldRule {
 	}
 }
 
+const strictNotes = "From v1.36 the API server rejects IP and CIDR values with leading zeros (010.0.0.5), CIDRs with bits set beyond the prefix (192.168.0.5/24) and IPv4-mapped IPv6 addresses (KEP-4858). Objects already in the cluster keep working, but creating them again fails, for example in a new cluster, after a restore or under a new name. The check can be turned off in v1.36 and v1.37 and is always on from v1.38."
+
 // FieldRules lists the fields, volume types and annotations Shipshape
-// detects. Sources: the v1.36 release notes (externalIPs, gitRepo), the
+// detects. Sources: the v1.36 release notes (externalIPs, gitRepo, strict
+// IP and CIDR validation), the
 // Volumes and Persistent Volumes pages of the Kubernetes docs (in-tree
 // volume types), the Ingress NGINX retirement notice, and the API server's
 // own warnings for seccomp and AppArmor annotations.
@@ -186,6 +190,12 @@ var FieldRules = []FieldRule{
 	{ID: "volume-gitrepo", Kinds: PodKinds, Paths: []string{"{pod}.volumes[].gitRepo"}, Deprecated: 11, Removed: 36, Effect: Breaks,
 		Subject: "gitRepo volume", Repl: "an emptyDir volume filled by an init container (for example git-sync)",
 		Notes: "The gitRepo volume driver is permanently disabled from v1.36 (KEP-5040) and cannot be turned back on. The API server still accepts the object, so kubectl apply succeeds, but the kubelet will not start the pod. Clone the repository in an init container into an emptyDir volume, or run git-sync as a sidecar."},
+	{ID: "strict-cidr", Kinds: []string{"NetworkPolicy", "Service"}, Check: "cidr", Removed: 36, Effect: Breaks,
+		Paths:   []string{"spec.ingress[].from[].ipBlock.cidr", "spec.ingress[].from[].ipBlock.except[]", "spec.egress[].to[].ipBlock.cidr", "spec.egress[].to[].ipBlock.except[]", "spec.loadBalancerSourceRanges[]"},
+		Subject: "CIDR with host bits or leading zeros", Repl: "the network address, for example 192.168.0.0/24", Notes: strictNotes},
+	{ID: "strict-ip", Kinds: append([]string{"Service", "Endpoints", "EndpointSlice"}, PodKinds...), Check: "ip", Removed: 36, Effect: Breaks,
+		Paths:   []string{"spec.clusterIP", "spec.clusterIPs[]", "spec.externalIPs[]", "subsets[].addresses[].ip", "subsets[].notReadyAddresses[].ip", "endpoints[].addresses[]", "{pod}.hostAliases[].ip", "{pod}.dnsConfig.nameservers[]"},
+		Subject: "IP address with leading zeros", Repl: "the same address in its plain form, for example 10.0.0.5", Notes: strictNotes},
 	goneVolume("photonPersistentDisk", 0, 16, "a volume from a CSI driver"),
 	goneVolume("scaleIO", 0, 22, "a volume from a CSI driver (for example Dell PowerFlex)"),
 	goneVolume("flocker", 0, 25, "a volume from a CSI driver"),
@@ -250,6 +260,12 @@ func (fr FieldRule) Match(r Resource) (line int, ok bool) {
 		prefix := strings.HasSuffix(pat, "*")
 		pat = strings.TrimSuffix(pat, "*")
 		for i, e := range r.Entries {
+			if fr.Check != "" {
+				if e.Path == pat && looseValue(fr.Check, e.Value) {
+					return e.Line, true
+				}
+				continue
+			}
 			if prefix {
 				if !strings.HasPrefix(e.Path, pat) || (fr.Value != "" && e.Value != fr.Value) {
 					continue

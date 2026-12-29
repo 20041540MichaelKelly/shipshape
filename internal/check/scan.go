@@ -214,6 +214,14 @@ func parseYAML(text, file string) []Resource {
 		r := Resource{File: file, Line: i + 1, APIVersion: apiVersion, Kind: kind, Name: name, Namespace: ns, Nested: nested, Templated: avTemplated || kindTemplated}
 		if !nested {
 			r.Entries = walkYAML(lines, start, end, indent)
+			// metadata: {name: x} on one line
+			for _, e := range r.Entries {
+				if e.Path == "metadata.name" && r.Name == "" {
+					r.Name = e.Value
+				} else if e.Path == "metadata.namespace" && r.Namespace == "" {
+					r.Namespace = e.Value
+				}
+			}
 		}
 		out = append(out, r)
 	}
@@ -274,6 +282,7 @@ func walkYAML(lines []string, start, end, indent int) []Entry {
 					v, skip = raw[:1], li.lead
 				}
 				out = append(out, Entry{Path: p, Value: v, Line: j + 1})
+				out = flowEntries(out, p, v, j+1, 0)
 				continue
 			}
 			out = append(out, Entry{Path: p, Line: j + 1})
@@ -299,10 +308,24 @@ func walkYAML(lines []string, start, end, indent int) []Entry {
 	return out
 }
 
-// flowEntries opens a flow mapping such as {a: b, c: {d: e}} written on one
-// line, a few levels deep.
+// flowEntries opens a flow mapping or list such as {a: b, c: [{d: e}]}
+// written on one line, a few levels deep.
 func flowEntries(out []Entry, path, v string, line, depth int) []Entry {
-	if depth > 4 || len(v) < 2 || v[0] != '{' || v[len(v)-1] != '}' {
+	if depth > 6 || len(v) < 2 {
+		return out
+	}
+	if v[0] == '[' && v[len(v)-1] == ']' {
+		for _, part := range splitFlow(v[1 : len(v)-1]) {
+			if part = strings.TrimSpace(part); part == "" {
+				continue
+			}
+			iv, _ := cleanValue(part)
+			out = append(out, Entry{Path: path + "[]", Value: iv, Line: line})
+			out = flowEntries(out, path+"[]", iv, line, depth+1)
+		}
+		return out
+	}
+	if v[0] != '{' || v[len(v)-1] != '}' {
 		return out
 	}
 	for _, part := range splitFlow(v[1 : len(v)-1]) {

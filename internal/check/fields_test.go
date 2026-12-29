@@ -194,3 +194,25 @@ spec:
 		t.Errorf("walker lost its place after the block scalar:\n%s", all)
 	}
 }
+
+func TestInlineListItems(t *testing.T) {
+	src := `apiVersion: v1
+kind: Pod
+metadata: {name: inline}
+spec:
+  volumes:
+  - {name: src, gitRepo: {repository: "https://example.com/a.git"}}
+  containers: [{name: app, image: busybox}]
+`
+	got := strings.Join(summarize(Evaluate(ParseSource(src, "i.yaml"), 35, 36)), "\n")
+	if want := "Pod/inline field/volume-gitrepo Breaks at v1.36 @6"; got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+	var paths []string
+	for _, e := range ParseSource(src, "i.yaml")[0].Entries {
+		paths = append(paths, e.Path+"="+e.Value)
+	}
+	if all := strings.Join(paths, "\n"); !strings.Contains(all, "spec.containers[].image=busybox") {
+		t.Errorf("inline list of mappings not opened:\n%s", all)
+	}
+}
