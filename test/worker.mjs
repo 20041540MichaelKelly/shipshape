@@ -68,7 +68,7 @@ if (process.argv.includes("--serve")) {
   const cookie = res => res.headers.get("Set-Cookie") || "";
   const unlock = async res => { const m = /^ss-pack=([^;]+); Max-Age=(\d+); Path=\/; Secure; SameSite=Lax$/.exec(cookie(res)); return m && JSON.parse(decodeURIComponent(m[1])); };
   r = await go("/claim?session_id=" + id("pack"));
-  assert.strictEqual(r.status, 200); assert.strictEqual(r.headers.get("Cache-Control"), "no-store"); assert.strictEqual(r.headers.get("Referrer-Policy"), "no-referrer");
+  assert.strictEqual(r.status, 200); assert.strictEqual(r.headers.get("Cache-Control"), "no-store, no-transform"); assert.strictEqual(r.headers.get("Referrer-Policy"), "no-referrer");
   assert(r.headers.get("Content-Security-Policy").includes("script-src 'self'"));
   const html = await r.clone().text(); assert(!html.includes("buyer@example.com"), "the page shows no customer details");
   assert.deepStrictEqual(await unlock(r), { plan: "pack", exp: sessions[id("pack")].created + PACK_DAYS * 86400, ref: "SS-" + id("pack").slice(-8).toUpperCase() });

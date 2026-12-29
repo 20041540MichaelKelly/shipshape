@@ -251,7 +251,7 @@ can pay for something that cannot be unlocked.
    | `STRIPE_API_KEY` | Secret | A key with custom permissions: Read for Checkout Sessions, Payment Links, PaymentIntents, and Charges and Refunds. Nothing else |
    | `SUPPORT_EMAIL` | Text | Optional, support@shipshapek8s.com if not set |
    | `TEAM_CHECKOUT_URL` | Text | Only for the Team plan: a Payment Link with a monthly price |
-   | `SHIPSHAPE_PRIVATE_KEY` | Secret | Only for the Team plan, whose Stripe key also has to read Subscriptions: from `go run ./cmd/shipshape-server keygen`. The public key goes into `internal/license/license.go` |
+   | `SHIPSHAPE_PRIVATE_KEY` | Secret | Only for the Team plan. Its Stripe key also has to read Subscriptions, and Bot Fight Mode has to be off, because it stops the CLI from fetching licences. From `go run ./cmd/shipshape-server keygen`. The public key goes into `internal/license/license.go` |
 
 3. **Test it.** Allow promotion codes on the link, make a code for 100% off that
    works once, and buy with it. Stripe asks for no card and charges nothing, and
