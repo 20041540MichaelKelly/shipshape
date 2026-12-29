@@ -1,10 +1,13 @@
-# Security headers for Cloudflare Pages.
+# Security headers for the static files, applied by Cloudflare.
 # connect-src 'none' enforces the promise on the page: the browser itself
-# blocks any attempt to send manifests anywhere.
+# blocks any attempt to send manifests anywhere. Scripts, styles and fonts
+# come from this site only, and inline script is blocked.
 /*
-  Content-Security-Policy: default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'
   X-Content-Type-Options: nosniff
   X-Frame-Options: DENY
   Referrer-Policy: strict-origin-when-cross-origin
   Strict-Transport-Security: max-age=31536000
   Permissions-Policy: camera=(), microphone=(), geolocation=()
+/fonts/*
+  Cache-Control: public, max-age=31536000, immutable

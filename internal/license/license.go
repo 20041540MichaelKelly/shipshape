@@ -30,7 +30,7 @@ var PublicKey = "SRz0fe6VzaQIFa6h3xOcABEgRT/LHvNp/MAR6S/dlsI="
 
 // DefaultServer is the licence server the CLI talks to when SHIPSHAPE_SERVER
 // is not set, for example https://api.example.com. Set it like PublicKey.
-var DefaultServer = "https://api.shipshapek8s.com"
+var DefaultServer = "https://shipshapek8s.com"
 
 // Claims is the signed content of a licence.
 type Claims struct {

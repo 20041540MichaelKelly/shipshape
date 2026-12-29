@@ -117,7 +117,7 @@ const (
 // apiVersion is still served. Paths are dotted, with "[]" for list items.
 // {pod} stands for the pod spec and {podmeta} for the pod metadata of
 // whatever kind holds a pod template. A path ending in * matches by prefix.
-// The JSON names are those of FIELD_RULES in web/index.html.
+// The JSON names are those of FIELD_RULES in web/engine.js.
 type FieldRule struct {
 	ID         string   `json:"id"`
 	Kinds      []string `json:"kinds"`

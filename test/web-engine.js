@@ -1,11 +1,7 @@
-// Runs the in-browser engine from web/index.html under Node against the same
-// cases as the Go tests. Usage: node test/web-engine.js web/index.html
+// Runs the in-browser engine under Node against the same cases as the Go
+// tests: node test/web-engine.js
 const fs = require("fs"), assert = require("assert");
-const html = fs.readFileSync(process.argv[2], "utf8");
-const src = html.match(/<script id="engine">([\s\S]*?)<\/script>/)[1];
-const m = { exports: {} };
-new Function("module", src)(m);
-const E = m.exports;
+const E = require("../web/engine.js");
 // Same cases as the Go tests.
 const svc = `apiVersion: v1
 kind: Service
@@ -127,8 +123,8 @@ assert(q.includes("metadata.annotations.outer.container.seccomp.security.alpha.k
 assert(q.includes("spec.containers[].name"));
 
 // The bundled example must still give the published numbers.
-const ex = html.match(/var EXAMPLE = \[([\s\S]*?)\]\.join/)[1];
-const exText = eval("[" + ex + "]").join("\n");
-ev = E.evaluate(E.parseSource(exText, "pasted.yaml"), 24, 33);
-assert.deepStrictEqual([ev.scanned, ev.breaking, ev.deprecated, ev.ready], [7, 4, 1, 2]);
+const html = fs.readFileSync(path.join(__dirname, "../web/index.html"), "utf8");
+const exText = html.match(/<textarea id="src"[^>]*>\n?([\s\S]*?)<\/textarea>/)[1].replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+ev = E.evaluate(E.parseSource(exText, "pasted.yaml"), 34, 37);
+assert.deepStrictEqual([ev.scanned, ev.breaking, ev.deprecated, ev.ready], [6, 2, 2, 2]);
 console.log("web engine: all checks passed");

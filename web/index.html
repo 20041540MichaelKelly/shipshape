@@ -3,1024 +3,262 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Shipshape Kubernetes Upgrade Checker</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
-<style>
-/* Layout idea: one working column. Controls and input on top, verdict + upgrade path, then findings. */
-:root{
-  --bg:#f3f5f9; --surface:#ffffff; --sunken:#e9edf4; --line:#d3dae6;
-  --ink:#131b2c; --muted:#56627a;
-  --accent:#2447d6; --accent-ink:#ffffff; --accent-soft:#e4e9fc;
-  --bad:#c0261f; --bad-soft:#fbe6e4;
-  --warn:#9a5b00; --warn-soft:#fbeed3;
-  --good:#17703f; --good-soft:#def3e6;
-  --note:#4a5bb0; --note-soft:#e8ebfa;
-  --display:"Bricolage Grotesque","IBM Plex Sans",system-ui,sans-serif;
-  --body:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
-  --mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
-  --r:10px;
-  color-scheme:light;
-}
-@media (prefers-color-scheme:dark){
-  :root:not([data-theme="light"]){
-    --bg:#0e1420; --surface:#161e2e; --sunken:#0a0f19; --line:#2a3550;
-    --ink:#e8ecf5; --muted:#9aa6bf;
-    --accent:#7d97ff; --accent-ink:#0b1020; --accent-soft:#1e2a52;
-    --bad:#ff8078; --bad-soft:#3b1a1a;
-    --warn:#f0b455; --warn-soft:#3a2b10;
-    --good:#62d394; --good-soft:#12301f;
-    --note:#a3b0ff; --note-soft:#1f2748;
-    color-scheme:dark;
-  }
-}
-:root[data-theme="dark"]{
-  --bg:#0e1420; --surface:#161e2e; --sunken:#0a0f19; --line:#2a3550;
-  --ink:#e8ecf5; --muted:#9aa6bf;
-  --accent:#7d97ff; --accent-ink:#0b1020; --accent-soft:#1e2a52;
-  --bad:#ff8078; --bad-soft:#3b1a1a;
-  --warn:#f0b455; --warn-soft:#3a2b10;
-  --good:#62d394; --good-soft:#12301f;
-  --note:#a3b0ff; --note-soft:#1f2748;
-  color-scheme:dark;
-}
-*{box-sizing:border-box}
-html{-webkit-text-size-adjust:100%}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 var(--body)}
-.wrap{max-width:920px;margin:0 auto;padding:20px 16px 56px;display:flex;flex-direction:column;gap:20px}
-h1,h2,h3{font-family:var(--display);text-wrap:balance;margin:0;line-height:1.15}
-h1{font-size:clamp(1.6rem,5vw,2.2rem);letter-spacing:-.01em}
-h2{font-size:1.25rem}
-h3{font-size:1rem}
-p{margin:0}
-code,.mono{font-family:var(--mono);font-size:.86em}
-.muted{color:var(--muted)}
-.small{font-size:.85rem}
-
-header.top{display:flex;flex-direction:column;gap:8px}
-.brand{display:flex;align-items:center;gap:10px;font-family:var(--display);font-weight:700;font-size:1.05rem}
-.brand svg{flex:none}
-.lede{max-width:62ch;color:var(--muted)}
-
-.panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:16px;display:flex;flex-direction:column;gap:14px}
-.row{display:flex;flex-wrap:wrap;gap:12px;align-items:end}
-.field{display:flex;flex-direction:column;gap:4px;flex:1 1 130px;min-width:0}
-label,.label{font-size:.78rem;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
-select,textarea,button{font:inherit;color:inherit}
-select{appearance:none;background:var(--sunken);border:1px solid var(--line);border-radius:8px;padding:10px 12px;font-family:var(--mono);font-weight:500;width:100%}
-textarea{width:100%;min-height:190px;resize:vertical;background:var(--sunken);border:1px solid var(--line);border-radius:8px;padding:12px;font:13px/1.5 var(--mono);tab-size:2;white-space:pre;overflow:auto}
-select:focus-visible,textarea:focus-visible,button:focus-visible,.filebtn:focus-within{outline:2px solid var(--accent);outline-offset:2px}
-.btn{border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:9px 14px;font-weight:600;font-size:.9rem;cursor:pointer;min-height:42px}
-.btn:hover{border-color:var(--accent)}
-.btn.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
-.btn:disabled{opacity:.5;cursor:not-allowed}
-.filebtn{position:relative;display:inline-flex;align-items:center}
-.filebtn input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%}
-.actions{display:flex;flex-wrap:wrap;gap:8px}
-.chips{display:flex;flex-wrap:wrap;gap:6px}
-.chip{display:inline-flex;align-items:center;gap:6px;background:var(--sunken);border:1px solid var(--line);border-radius:999px;padding:3px 4px 3px 10px;font:500 .78rem var(--mono)}
-.chip button{border:0;background:none;cursor:pointer;color:var(--muted);padding:2px 6px;border-radius:999px;font-size:.95rem;line-height:1}
-.chip button:hover{color:var(--bad)}
-.tag-example{align-self:flex-start;background:var(--accent-soft);color:var(--accent);font-size:.75rem;font-weight:600;padding:2px 8px;border-radius:999px}
-.drop.over textarea{border-color:var(--accent);border-style:dashed}
-
-.verdict{border-radius:var(--r);padding:16px;border:1px solid;display:flex;flex-direction:column;gap:6px}
-.verdict.bad{background:var(--bad-soft);border-color:var(--bad)}
-.verdict.warn{background:var(--warn-soft);border-color:var(--warn)}
-.verdict.good{background:var(--good-soft);border-color:var(--good)}
-.verdict.idle{background:var(--sunken);border-color:var(--line)}
-.verdict h2{font-size:1.3rem}
-.verdict.bad h2{color:var(--bad)} .verdict.warn h2{color:var(--warn)} .verdict.good h2{color:var(--good)}
-
-.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
-.tile{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:10px 12px;display:flex;flex-direction:column;gap:2px;border-top-width:3px}
-.tile b{font:700 1.5rem/1.1 var(--display);font-variant-numeric:tabular-nums}
-.tile span{font-size:.75rem;color:var(--muted)}
-.tile.bad{border-top-color:var(--bad)} .tile.warn{border-top-color:var(--warn)} .tile.good{border-top-color:var(--good)} .tile.all{border-top-color:var(--accent)}
-@media (max-width:480px){.tiles{grid-template-columns:repeat(2,1fr)}}
-
-.path-scroll{overflow-x:auto;padding-bottom:4px}
-.path{display:flex;gap:4px;min-width:max-content}
-.hop{flex:1 0 54px;border:1px solid var(--line);border-radius:8px;padding:6px 4px;text-align:center;background:var(--sunken);display:flex;flex-direction:column;gap:2px}
-.hop .v{font:600 .8rem var(--mono)}
-.hop .n{font-size:.7rem;color:var(--muted);font-variant-numeric:tabular-nums}
-.hop.cur{background:var(--surface);border-color:var(--ink)}
-.hop.hit{background:var(--bad-soft);border-color:var(--bad)} .hop.hit .n{color:var(--bad);font-weight:600}
-.hop.tgt{box-shadow:inset 0 -3px 0 var(--accent)}
-
-.findings{display:flex;flex-direction:column;gap:10px}
-.finding{background:var(--surface);border:1px solid var(--line);border-left:4px solid var(--line);border-radius:var(--r);padding:12px 14px;display:flex;flex-direction:column;gap:8px}
-.finding.broken,.finding.blocker{border-left-color:var(--bad)}
-.finding.warning{border-left-color:var(--warn)}
-.finding.notice{border-left-color:var(--note)}
-.fhead{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:baseline}
-.fhead .name{font-weight:600;overflow-wrap:anywhere}
-.pill{font-size:.72rem;font-weight:600;padding:2px 8px;border-radius:999px;white-space:nowrap}
-.pill.broken,.pill.blocker{background:var(--bad-soft);color:var(--bad)}
-.pill.warning{background:var(--warn-soft);color:var(--warn)}
-.pill.notice{background:var(--note-soft);color:var(--note)}
-.pill.auto{background:var(--good-soft);color:var(--good)}
-.pill.manual{background:var(--sunken);color:var(--muted);border:1px solid var(--line)}
-.swap{font-family:var(--mono);font-size:.84rem;overflow-wrap:anywhere}
-.swap del{color:var(--bad);text-decoration-thickness:1px}
-.swap ins{color:var(--good);text-decoration:none;font-weight:600}
-.where{font:400 .76rem var(--mono);color:var(--muted);overflow-wrap:anywhere}
-.finding p{font-size:.9rem}
-.empty{padding:14px;border:1px dashed var(--line);border-radius:var(--r);color:var(--muted);font-size:.9rem}
-.toast{font-size:.85rem;color:var(--good);min-height:1.3em}
-.out{display:none}
-.out.show{display:block}
-
-.plans{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}
-.plan{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:14px;display:flex;flex-direction:column;gap:8px}
-.plan.live{border-color:var(--accent)}
-.plan .price{font:700 1.5rem var(--display);font-variant-numeric:tabular-nums}
-.plan .price small{font:400 .8rem var(--body);color:var(--muted)}
-.plan ul{margin:0;padding-left:18px;font-size:.88rem;display:flex;flex-direction:column;gap:3px}
-.status{align-self:flex-start;font-size:.72rem;font-weight:600;padding:2px 8px;border-radius:999px;background:var(--sunken);color:var(--muted);border:1px solid var(--line)}
-.plan a.btn{text-decoration:none;text-align:center;display:block;margin-top:auto}
-.plan a.btn[hidden]{display:none}
-.plan.live .status{background:var(--good-soft);color:var(--good);border-color:transparent}
-footer{font-size:.8rem;color:var(--muted);display:flex;flex-direction:column;gap:6px;max-width:70ch}
-a{color:var(--accent)}
-@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
-</style>
+<title>Shipshape: Kubernetes upgrade checker, up to v1.38</title>
+<meta name="description" content="Find the manifests and add-ons that stop working before you upgrade Kubernetes, up to v1.38. Free, runs in your browser, and your YAML is never uploaded.">
+<link rel="canonical" href="https://shipshapek8s.com/">
+<meta property="og:title" content="Will your cluster survive the next Kubernetes upgrade?">
+<meta property="og:description" content="Paste your manifests and Helm releases. See what stops working on the way to v1.38, and which add-ons have to move first.">
+<meta property="og:image" content="https://shipshapek8s.com/card.png">
+<meta property="og:url" content="https://shipshapek8s.com/">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#13243a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='4' fill='%2313243a'/%3E%3Cpath d='M0 21q4-4 8 0t8 0 8 0 8 0v7a4 4 0 0 1-4 4H4a4 4 0 0 1-4-4z' fill='%23a5321f'/%3E%3Cpath d='M8 11.5l5.2 5.2L24 6' fill='none' stroke='%23fff' stroke-width='3.4' stroke-linecap='square'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="site.css">
+<script src="engine.js" defer></script>
+<script src="pack/data.js" defer></script>
+<script src="pack/pack.js" defer></script>
+<script src="app.js" defer></script>
 </head>
 <body>
-<div class="wrap">
-
-<header class="top">
-  <div class="brand">
-    <svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><rect width="26" height="26" rx="7" fill="var(--accent)"/><path d="M6.5 14.5l4 4 9-10" fill="none" stroke="var(--accent-ink)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-    Shipshape
-  </div>
-  <h1>Will your manifests survive the next Kubernetes upgrade?</h1>
-  <p class="lede">Paste manifests or rendered Helm output. Shipshape finds every API version, volume type and field that stops working between your current and target release, and tells you what to change. Everything runs in this browser tab. Your YAML is never uploaded.</p>
+<header class="bar">
+  <a class="brand" href="./"><svg width="28" height="28" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="4" fill="#13243a"/><path d="M0 21q4-4 8 0t8 0 8 0 8 0v7a4 4 0 0 1-4 4H4a4 4 0 0 1-4-4z" fill="#a5321f"/><path d="M8 11.5l5.2 5.2L24 6" fill="none" stroke="#fff" stroke-width="3.4" stroke-linecap="square"/></svg>Shipshape</a>
+  <nav aria-label="Site"><a href="#pack">Upgrade Pack</a><a href="#pricing">Pricing</a></nav>
 </header>
 
-<section class="panel" aria-label="Scan settings and input">
-  <div class="row">
-    <div class="field"><label for="cur">Cluster runs</label><select id="cur"></select></div>
-    <div class="field"><label for="tgt">Upgrading to</label><select id="tgt"></select></div>
-  </div>
-  <div class="field drop" id="drop">
-    <label for="src">Manifests (YAML or JSON)</label>
-    <span class="tag-example" id="exTag">Example manifests loaded. Replace with your own.</span>
-    <textarea id="src" spellcheck="false" autocomplete="off" autocapitalize="off"></textarea>
-  </div>
-  <div class="chips" id="chips"></div>
-  <div class="actions">
-    <span class="btn filebtn">Add files<input type="file" id="files" multiple accept=".yaml,.yml,.json,.txt,text/*,application/json" aria-label="Add manifest files"></span>
-    <button class="btn" id="btnExample" type="button">Load example</button>
-    <button class="btn" id="btnClear" type="button">Clear</button>
-  </div>
-</section>
+<main>
+<div class="wrap deck">
 
-<section id="verdict" class="verdict idle" aria-live="polite"></section>
-
-<section class="tiles" aria-label="Summary">
-  <div class="tile all"><b id="tAll">0</b><span>resources scanned</span></div>
-  <div class="tile bad"><b id="tBad">0</b><span>break on upgrade</span></div>
-  <div class="tile warn"><b id="tWarn">0</b><span>deprecated</span></div>
-  <div class="tile good"><b id="tGood">0</b><span>ready</span></div>
-</section>
-
-<section class="panel" aria-label="Upgrade path">
-  <h2>Upgrade path</h2>
-  <p class="small muted">Each step shows how many of your resources stop working at that release.</p>
-  <div class="path-scroll"><div class="path" id="path"></div></div>
-</section>
-
-<section class="panel" aria-label="Findings">
-  <div class="row" style="align-items:center;justify-content:space-between">
-    <h2>What to change</h2>
-    <div class="actions">
-      <button class="btn primary" id="btnReport" type="button">Copy report</button>
-      <button class="btn" id="btnFix" type="button">Show fixed manifests</button>
+  <section class="work" aria-labelledby="title">
+    <h1 id="title">Will your cluster survive the next Kubernetes upgrade?</h1>
+    <p class="lede">Paste your manifests and Helm releases. Shipshape shows which resources and add-ons stop working on the way to the release you want, up to v1.38. It runs in this tab, and your YAML is never uploaded.</p>
+    <div class="controls">
+      <label>Cluster runs<select id="cur"></select></label>
+      <label>Upgrading to<select id="tgt"></select></label>
+      <label>Platform<select id="platform">
+        <option value="eks">Amazon EKS</option>
+        <option value="gke">Google GKE</option>
+        <option value="aks">Azure AKS</option>
+        <option value="other">Self-managed</option>
+      </select></label>
+      <label id="clustersField">Clusters<input id="clusters" type="number" min="1" max="999" value="1" inputmode="numeric"></label>
     </div>
-  </div>
-  <div class="toast" id="toast" role="status"></div>
-  <div class="findings" id="findings"></div>
-  <div class="out" id="fixWrap">
-    <label for="fixOut">Manifests with safe apiVersion swaps applied</label>
-    <p class="small muted" id="fixNote" style="margin:4px 0 8px"></p>
-    <textarea id="fixOut" readonly spellcheck="false"></textarea>
-    <div class="actions" style="margin-top:8px"><button class="btn" id="btnCopyFix" type="button">Copy fixed manifests</button></div>
-  </div>
-</section>
-
-<section class="panel" aria-label="Plans">
-  <h2>Plans</h2>
-  <div class="plans">
-    <div class="plan live">
-      <span class="status">Available now</span>
-      <h3>Checker</h3>
-      <div class="price">€0</div>
-      <ul><li>Unlimited scans in the browser</li><li>CLI and GitHub Action that fail a pull request on blockers</li><li>Markdown report and safe auto-fixes</li></ul>
+    <div class="cost" id="cost" hidden></div>
+    <p class="example" id="exTag" hidden>Example cluster. Paste over it to check yours.</p>
+    <div class="drop" id="drop">
+      <label for="src">Manifests, or the output of <code>helm template</code></label>
+      <textarea id="src" spellcheck="false" autocomplete="off" autocapitalize="off">
+# Example: an online shop on Amazon EKS
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: storefront
+  namespace: shop
+spec:
+  replicas: 3
+  selector:
+    matchLabels: {app: storefront}
+  template:
+    metadata:
+      labels: {app: storefront}
+    spec:
+      containers:
+        - name: web
+          image: registry.example.com/storefront:4.2.1
+          ports: [{containerPort: 8080}]
+          volumeMounts:
+            - {name: theme, mountPath: /srv/theme}
+      volumes:
+        - name: theme
+          gitRepo:
+            repository: https://git.example.com/shop/theme.git
+            revision: 9f2c1ab
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: storefront
+  namespace: shop
+  annotations:
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+    nginx.ingress.kubernetes.io/proxy-body-size: 20m
+    nginx.ingress.kubernetes.io/configuration-snippet: |
+      more_set_headers "X-Shop: eu";
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: shop.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend: {service: {name: storefront, port: {number: 80}}}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-office
+  namespace: shop
+spec:
+  podSelector:
+    matchLabels: {app: admin}
+  ingress:
+    - from:
+        # Dublin office and the VPN
+        - ipBlock: {cidr: 203.0.113.9/28}
+        - ipBlock: {cidr: 10.040.0.0/16}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: payments
+  namespace: shop
+spec:
+  ports: [{port: 8443}]
+---
+apiVersion: v1
+kind: Endpoints
+metadata:
+  name: payments
+  namespace: shop
+subsets:
+  - addresses: [{ip: 10.20.0.14}]
+    ports: [{port: 8443}]
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: storefront
+  namespace: shop
+spec:
+  scaleTargetRef: {apiVersion: apps/v1, kind: Deployment, name: storefront}
+  minReplicas: 3
+  maxReplicas: 12
+</textarea>
+      <label for="helm">Add-ons: the output of <code>helm list -A</code></label>
+      <textarea id="helm" class="short" spellcheck="false" autocomplete="off" autocapitalize="off">
+NAME                NAMESPACE     REVISION  UPDATED                               STATUS    CHART                      APP VERSION
+argo-cd             argocd        12        2026-07-11 09:12:44.12 +0000 UTC      deployed  argo-cd-9.3.0              v3.3.2
+cert-manager        cert-manager  4         2026-05-20 14:02:10.55 +0000 UTC      deployed  cert-manager-v1.19.4       v1.19.4
+cluster-autoscaler  kube-system   7         2026-06-03 10:11:12.12 +0000 UTC      deployed  cluster-autoscaler-9.52.0  1.34.1
+ingress-nginx       ingress       9         2026-02-27 08:30:00.01 +0000 UTC      deployed  ingress-nginx-4.14.1       1.14.1
+istiod              istio-system  5         2026-02-14 12:00:00.12 +0000 UTC      deployed  istiod-1.28.2              1.28.2
+keda                keda          2         2026-04-01 11:22:33.44 +0000 UTC      deployed  keda-2.19.0                2.19.0
+metrics-server      kube-system   3         2026-01-02 09:09:09.09 +0000 UTC      deployed  metrics-server-3.13.0      0.8.0
+</textarea>
+      <div class="chips" id="chips"></div>
     </div>
-    <div class="plan" id="planTeam">
-      <span class="status" id="teamStatus">Planned</span>
-      <h3>Team</h3>
-      <div class="price">€49 <small>per month</small></div>
-      <ul><li>One pull request comment, kept up to date on every push</li><li>SARIF export for GitHub code scanning</li><li>Email support</li></ul>
-      <a class="btn primary" id="teamBuy" href="#" hidden>Subscribe</a>
+    <div class="row">
+      <span class="plainbtn filebtn">Add files<input type="file" id="files" multiple accept=".yaml,.yml,.json,.txt,text/*,application/json" aria-label="Add manifest files"></span>
+      <span class="plainbtn filebtn" id="folderBtn">Add a folder<input type="file" id="folder" webkitdirectory multiple aria-label="Add a folder of manifests"></span>
+      <button class="plainbtn" id="btnClear" type="button">Clear</button>
+      <button class="plainbtn" id="btnExample" type="button">Load the example</button>
     </div>
-  </div>
-</section>
+  </section>
 
-<footer>
-  <p>Rules follow the official Kubernetes Deprecated API Migration Guide and cover API removals from v1.16 through v1.32, the most recent release that removed a core API, plus the v1 Endpoints and ComponentStatus deprecations. Inside each resource Shipshape also checks <code>gitRepo</code> volumes (disabled from v1.36), in-tree volume types that no longer work or now need a CSI driver, the Service <code>spec.externalIPs</code> deprecation (v1.36), seccomp and AppArmor annotations, and Ingress NGINX annotations and IngressClasses (the controller was retired in March 2026). Kustomization, kubeconfig and component config files are recognised and left out of the counts.</p>
-  <p>Not checked: custom resources from operators, alpha APIs, beta APIs that a cluster serves only when explicitly enabled, feature gates and component flags, and objects already in a live cluster. Scanning the manifests you deploy is deliberate: a cluster reports objects in its preferred API version, not the one they were written in, so a live scan can miss old versions or flag fixed ones.</p>
-  <p hidden>Run the same check on every pull request with the <a id="repoLink" href="#">CLI and GitHub Action</a>. Shipshape is open source (AGPL-3.0). If it helps you, <a id="starLink" href="#">give it a star on GitHub</a>.</p>
-  <p>Shipshape reads the <code>apiVersion</code>, <code>kind</code>, fields, volumes and annotations of each resource. Render Helm charts with <code>helm template</code> first so templated values are resolved.</p>
-</footer>
+  <section class="verdict" id="verdict" aria-live="polite"></section>
+
+  <section class="hull" aria-labelledby="hullTitle">
+    <h2 id="hullTitle">Your upgrade path</h2>
+    <p>Pick a release to set your target.</p>
+    <ol class="marks" id="marks"></ol>
+  </section>
+
+  <section aria-labelledby="findingsTitle">
+    <div class="head">
+      <h2 id="findingsTitle">Resources</h2>
+      <div class="row">
+        <button class="plainbtn" id="btnReport" type="button">Copy report</button>
+        <button class="plainbtn" id="btnFix" type="button" aria-expanded="false">Show quick fixes</button>
+      </div>
+    </div>
+    <p class="toast" id="toast" role="status"></p>
+    <ul class="ledger" id="findings"></ul>
+    <div class="safe" id="safe" hidden>
+      <label for="safeOut"><b>Quick fixes</b> <span id="safeNote"></span></label>
+      <textarea id="safeOut" readonly spellcheck="false"></textarea>
+      <div class="row"><button class="plainbtn" id="btnCopyFix" type="button">Copy quick fixes</button></div>
+    </div>
+  </section>
+
+  <section aria-labelledby="addonsTitle">
+    <div class="head"><h2 id="addonsTitle">Add-ons</h2></div>
+    <ul class="ledger" id="addons"></ul>
+    <p class="next" id="addonsNext"></p>
+  </section>
 </div>
 
-<script id="engine">
-/* ---------- Engine: pure functions, no DOM ---------- */
-var MIN_VER = 15, MAX_VER = 38;
-// Rules cover removals from FIRST_COVERED through VERIFIED_THROUGH (keep in step with rules.go).
-var FIRST_COVERED = 16, VERIFIED_THROUGH = 38;
-function R(av, kinds, removed, repl, since, notes, manual) {
-  return { av: av, kinds: kinds, removed: removed, repl: repl, since: since, notes: notes || "", manual: !!manual };
-}
-var RULES = [
-  // v1.16
-  R("extensions/v1beta1", ["NetworkPolicy"], 16, "networking.k8s.io/v1", 8, ""),
-  R("extensions/v1beta1", ["DaemonSet"], 16, "apps/v1", 9, "spec.templateGeneration is removed. spec.selector is now required and immutable. updateStrategy defaults to RollingUpdate.", true),
-  R("apps/v1beta2", ["DaemonSet"], 16, "apps/v1", 9, "spec.templateGeneration is removed. spec.selector is now required and immutable. updateStrategy defaults to RollingUpdate.", true),
-  R("extensions/v1beta1", ["Deployment"], 16, "apps/v1", 9, "spec.rollbackTo is removed. spec.selector is now required and immutable. Defaults change: progressDeadlineSeconds 600, revisionHistoryLimit 10, maxSurge and maxUnavailable 25%.", true),
-  R("apps/v1beta1", ["Deployment"], 16, "apps/v1", 9, "spec.rollbackTo is removed. spec.selector is now required and immutable. Defaults change: progressDeadlineSeconds 600, revisionHistoryLimit 10, maxSurge and maxUnavailable 25%.", true),
-  R("apps/v1beta2", ["Deployment"], 16, "apps/v1", 9, "spec.selector is now required and immutable. Check the changed defaults for progressDeadlineSeconds and revisionHistoryLimit.", true),
-  R("apps/v1beta1", ["StatefulSet"], 16, "apps/v1", 9, "spec.selector is now required and immutable. updateStrategy defaults to RollingUpdate.", true),
-  R("apps/v1beta2", ["StatefulSet"], 16, "apps/v1", 9, "spec.selector is now required and immutable. updateStrategy defaults to RollingUpdate.", true),
-  R("extensions/v1beta1", ["ReplicaSet"], 16, "apps/v1", 9, "spec.selector is now required and immutable.", true),
-  R("apps/v1beta1", ["ReplicaSet"], 16, "apps/v1", 9, "spec.selector is now required and immutable.", true),
-  R("apps/v1beta2", ["ReplicaSet"], 16, "apps/v1", 9, "spec.selector is now required and immutable.", true),
-  R("extensions/v1beta1", ["PodSecurityPolicy"], 16, "policy/v1beta1", 10, ""),
-  // v1.22
-  R("admissionregistration.k8s.io/v1beta1", ["MutatingWebhookConfiguration", "ValidatingWebhookConfiguration"], 22, "admissionregistration.k8s.io/v1", 16, "sideEffects and admissionReviewVersions become required. failurePolicy defaults to Fail, matchPolicy to Equivalent, timeoutSeconds to 10. Webhook names must be unique.", true),
-  R("apiextensions.k8s.io/v1beta1", ["CustomResourceDefinition"], 22, "apiextensions.k8s.io/v1", 16, "A structural schema is required for every version. version, validation, subresources and additionalPrinterColumns move under spec.versions. JSONPath is renamed jsonPath. preserveUnknownFields: true is not allowed.", true),
-  R("apiregistration.k8s.io/v1beta1", ["APIService"], 22, "apiregistration.k8s.io/v1", 10, ""),
-  R("authentication.k8s.io/v1beta1", ["TokenReview"], 22, "authentication.k8s.io/v1", 6, ""),
-  R("authorization.k8s.io/v1beta1", ["LocalSubjectAccessReview", "SelfSubjectAccessReview", "SubjectAccessReview", "SelfSubjectRulesReview"], 22, "authorization.k8s.io/v1", 6, "spec.group is renamed spec.groups.", true),
-  R("certificates.k8s.io/v1beta1", ["CertificateSigningRequest"], 22, "certificates.k8s.io/v1", 19, "spec.signerName and spec.usages become required. The kubernetes.io/legacy-unknown signer is not allowed.", true),
-  R("coordination.k8s.io/v1beta1", ["Lease"], 22, "coordination.k8s.io/v1", 14, ""),
-  R("extensions/v1beta1", ["Ingress"], 22, "networking.k8s.io/v1", 19, "spec.backend is renamed spec.defaultBackend. serviceName and servicePort move to service.name and service.port. pathType is required on every path.", true),
-  R("networking.k8s.io/v1beta1", ["Ingress"], 22, "networking.k8s.io/v1", 19, "spec.backend is renamed spec.defaultBackend. serviceName and servicePort move to service.name and service.port. pathType is required on every path.", true),
-  R("networking.k8s.io/v1beta1", ["IngressClass"], 22, "networking.k8s.io/v1", 19, ""),
-  R("rbac.authorization.k8s.io/v1beta1", ["ClusterRole", "ClusterRoleBinding", "Role", "RoleBinding"], 22, "rbac.authorization.k8s.io/v1", 8, ""),
-  R("scheduling.k8s.io/v1beta1", ["PriorityClass"], 22, "scheduling.k8s.io/v1", 14, ""),
-  R("storage.k8s.io/v1beta1", ["CSIDriver"], 22, "storage.k8s.io/v1", 19, ""),
-  R("storage.k8s.io/v1beta1", ["CSINode"], 22, "storage.k8s.io/v1", 17, ""),
-  R("storage.k8s.io/v1beta1", ["StorageClass"], 22, "storage.k8s.io/v1", 6, ""),
-  R("storage.k8s.io/v1beta1", ["VolumeAttachment"], 22, "storage.k8s.io/v1", 13, ""),
-  // v1.25
-  R("batch/v1beta1", ["CronJob"], 25, "batch/v1", 21, ""),
-  R("discovery.k8s.io/v1beta1", ["EndpointSlice"], 25, "discovery.k8s.io/v1", 21, "Per-endpoint nodeName and zone fields replace the topology keys.", true),
-  R("events.k8s.io/v1beta1", ["Event"], 25, "events.k8s.io/v1", 19, "type is limited to Normal or Warning. involvedObject is renamed regarding. eventTime, series, reportingController and reportingInstance replace the older timestamp, count and source fields.", true),
-  R("autoscaling/v2beta1", ["HorizontalPodAutoscaler"], 25, "autoscaling/v2", 23, "targetAverageUtilization becomes target.averageUtilization with target.type: Utilization.", true),
-  R("policy/v1beta1", ["PodDisruptionBudget"], 25, "policy/v1", 21, "Behaviour change: an empty spec.selector ({}) now selects every pod in the namespace. In v1beta1 it selected none.", true),
-  R("policy/v1beta1", ["PodSecurityPolicy"], 25, null, null, "PodSecurityPolicy has no replacement API. Move to Pod Security Admission (namespace labels) or a policy engine such as Kyverno or Gatekeeper before upgrading.", true),
-  R("node.k8s.io/v1beta1", ["RuntimeClass"], 25, "node.k8s.io/v1", 20, ""),
-  // v1.26
-  R("flowcontrol.apiserver.k8s.io/v1beta1", ["FlowSchema", "PriorityLevelConfiguration"], 26, "flowcontrol.apiserver.k8s.io/v1beta2", 23, ""),
-  R("autoscaling/v2beta2", ["HorizontalPodAutoscaler"], 26, "autoscaling/v2", 23, "targetAverageUtilization becomes target.averageUtilization with target.type: Utilization.", true),
-  // v1.27
-  R("storage.k8s.io/v1beta1", ["CSIStorageCapacity"], 27, "storage.k8s.io/v1", 24, ""),
-  // v1.29
-  R("flowcontrol.apiserver.k8s.io/v1beta2", ["FlowSchema", "PriorityLevelConfiguration"], 29, "flowcontrol.apiserver.k8s.io/v1beta3", 26, "spec.limited.assuredConcurrencyShares is renamed spec.limited.nominalConcurrencyShares.", true),
-  // v1.32
-  R("flowcontrol.apiserver.k8s.io/v1beta3", ["FlowSchema", "PriorityLevelConfiguration"], 32, "flowcontrol.apiserver.k8s.io/v1", 29, "nominalConcurrencyShares defaults to 30 only when unset. An explicit 0 now stays 0.", true)
-];
-// Deprecated but still served
-var DEPRECATIONS = [
-  { av: "v1", kinds: ["Endpoints"], deprecated: 33, repl: "discovery.k8s.io/v1 EndpointSlice", notes: "The Endpoints API is deprecated from v1.33 and the API server returns a warning. It is still served. Plan a move to EndpointSlice." },
-  { av: "v1", kinds: ["ComponentStatus"], deprecated: 19, repl: null, notes: "ComponentStatus has been deprecated since v1.19 and has no replacement API. Use component health endpoints instead." }
-];
+<section class="band" id="pack" aria-labelledby="packTitle">
+  <div class="intro">
+    <div>
+      <h2 id="packTitle">Get the whole upgrade planned for you</h2>
+      <p id="packLede"></p>
+    </div>
+    <div class="ask" id="ask">
+      <a class="button" href="buy/pack?from=pack" data-buy>Buy the Upgrade Pack, €149</a>
+      <p class="quiet">One payment, plus VAT. Every cluster of one company, for 12 months.</p>
+    </div>
+  </div>
+  <div>
+    <div class="tabs" role="tablist" aria-label="Upgrade Pack">
+      <button type="button" role="tab" id="tabPlan" aria-controls="sheet" aria-selected="true">The plan</button>
+      <button type="button" role="tab" id="tabFiles" aria-controls="sheet" aria-selected="false" tabindex="-1">Rewritten manifests</button>
+    </div>
+    <div class="sheet" id="sheet" role="tabpanel" aria-labelledby="tabPlan" tabindex="-1"></div>
+  </div>
+</section>
 
-// Fields, volume types and annotations inside resources whose apiVersion is
-// still served. Strict JSON between the markers: go test compares it with
-// FieldRules in rules.go. effect: 0 breaks, 1 ignored, 2 needs CSI driver,
-// 3 advisory. {pod} and {podmeta} stand for a kind's pod spec and metadata.
-var FIELD_RULES = /*field-rules*/[
-  {"id": "service-externalips", "kinds": ["Service"], "paths": ["spec.externalIPs"], "deprecated": 36, "effect": 3, "subject": "spec.externalIPs", "repl": "a LoadBalancer Service or a Gateway address", "notes": "spec.externalIPs is deprecated from v1.36 (KEP-5707, CVE-2020-8554) and the API server warns when it is set. kube-proxy support is planned to be disabled by default from v1.40 at the earliest and removed from v1.43 at the earliest. Move the address to a type: LoadBalancer Service (for example with MetalLB) or a Gateway API Gateway, then enable the DenyServiceExternalIPs admission plugin."},
-  {"id": "volume-gitrepo", "kinds": ["Pod", "PodTemplate", "ReplicationController", "ReplicaSet", "Deployment", "StatefulSet", "DaemonSet", "Job", "CronJob"], "paths": ["{pod}.volumes[].gitRepo"], "deprecated": 11, "removed": 36, "effect": 0, "subject": "gitRepo volume", "repl": "an emptyDir volume filled by an init container (for example git-sync)", "notes": "The gitRepo volume driver is permanently disabled from v1.36 (KEP-5040) and cannot be turned back on. The API server still accepts the object, so kubectl apply succeeds, but the kubelet will not start the pod. Clone the repository in an init container into an emptyDir volume, or run git-sync as a sidecar."},
-  {"id": "strict-cidr", "kinds": ["NetworkPolicy", "Service"], "paths": ["spec.ingress[].from[].ipBlock.cidr", "spec.ingress[].from[].ipBlock.except[]", "spec.egress[].to[].ipBlock.cidr", "spec.egress[].to[].ipBlock.except[]", "spec.loadBalancerSourceRanges[]"], "check": "cidr", "removed": 36, "effect": 0, "subject": "CIDR with host bits or leading zeros", "repl": "the network address, for example 192.168.0.0/24", "notes": "From v1.36 the API server rejects IP and CIDR values with leading zeros (010.0.0.5), CIDRs with bits set beyond the prefix (192.168.0.5/24) and IPv4-mapped IPv6 addresses (KEP-4858). Objects already in the cluster keep working, but creating them again fails, for example in a new cluster, after a restore or under a new name. The check can be turned off in v1.36 and v1.37 and is always on from v1.38."},
-  {"id": "strict-ip", "kinds": ["Service", "Endpoints", "EndpointSlice", "Pod", "PodTemplate", "ReplicationController", "ReplicaSet", "Deployment", "StatefulSet", "DaemonSet", "Job", "CronJob"], "paths": ["spec.clusterIP", "spec.clusterIPs[]", "spec.externalIPs[]", "subsets[].addresses[].ip", "subsets[].notReadyAddresses[].ip", "endpoints[].addresses[]", "{pod}.hostAliases[].ip", "{pod}.dnsConfig.nameservers[]"], "check": "ip", "removed": 36, "effect": 0, "subject": "IP address with leading zeros", "repl": "the same address in its plain form, for example 10.0.0.5", "notes": "From v1.36 the API server rejects IP and CIDR values with leading zeros (010.0.0.5), CIDRs with bits set beyond the prefix (192.168.0.5/24) and IPv4-mapped IPv6 addresses (KEP-4858). Objects already in the cluster keep working, but creating them again fails, for example in a new cluster, after a restore or under a new name. The check can be turned off in v1.36 and v1.37 and is always on from v1.38."},
-  {"id": "volume-photonpersistentdisk", "kinds": ["Pod", "PodTemplate", "ReplicationController", "ReplicaSet", "Deployment", "StatefulSet", "DaemonSet", "Job", "CronJob", "PersistentVolume"], "paths": ["{pod}.volumes[].photonPersistentDisk", "spec.photonPersistentDisk"], "removed": 16, "effect": 0, "subject": "photonPersistentDisk volume", "repl": "a volume from a CSI driver", "notes": "The in-tree photonPersistentDisk volume plugin is not available from v1.16 and has no CSI migration, so pods that mount it fail to start. Move the data to a volume from a CSI driver, then update the pod spec or PersistentVolume."},
-  {"id": "volume-scaleio", "kinds": ["Pod", "PodTemplate", "ReplicationController", "ReplicaSet", "Deployment", "StatefulSet", "DaemonSet", "Job", "CronJob", "PersistentVolume"], "paths": ["{pod}.volumes[].scaleIO", "spec.scaleIO"], "removed": 22, "effect": 0, "subject": "scaleIO volume", "repl": "a volume from a CSI driver (for example Dell PowerFlex)", "notes": "The in-tree scaleIO volume plugin is not available from v1.22 and has no CSI migration, so pods that mount it fail to start. Move the data to a volume from a CSI driver, then update the pod spec or PersistentVolume."},
-  {"id": "volume-flocker", "kinds": ["Pod", "PodTemplate", "ReplicationController", "ReplicaSet", "Deployment", "StatefulSet", "DaemonSet", "Job", "CronJob", "PersistentVolume"], "paths": ["{pod}.volumes[].flocker", "spec.flocker"], "removed": 25, "effect": 0, "subject": "flocker volume", "repl": "a volume from a CSI driver", "notes": "The in-tree flocker volume plugin is not available from v1.25 and has no CSI migration, so pods that mount it fail to start. Move the data to a volume from a CSI driver, then update the pod spec or PersistentVolume."},
-  {"id": "volume-quobyte", "kinds": ["Pod", "PodTemplate", "ReplicationController", "ReplicaSet", "Deployment", "StatefulSet", "DaemonSet", "Job", "CronJob", "PersistentVolume"], "paths": ["{pod}.volumes[].quobyte", "spec.quobyte"], "removed": 25, "effect": 0, "subject": "quobyte volume", "repl": "a volume from a CSI driver", "notes": "The in-tree quobyte volume plugin is not available from v1.25 and has no CSI migration, so pods that mount it fail to start. Move the data to a volume from a CSI driver, then update the pod spec or PersistentVolume."},
-  {"id": "volume-storageos", "kinds": ["Pod", "PodTemplate", "ReplicationController", "ReplicaSet", "Deployment", "StatefulSet", "DaemonSet", "Job", "CronJob", "PersistentVolume"], "paths": ["{pod}.volumes[].storageos", "spec.storageos"], "removed": 25, "effect": 0, "subject": "storageos volume", "repl": "a volume from a CSI driver", "notes": "The in-tree storageos volume plugin is not available from v1.25 and has no CSI migration, so pods that mount it fail to start. Move the data to a volume from a CSI driver, then update the pod spec or PersistentVolume."},
-  {"id": "volume-glusterfs", "kinds": ["Pod", "PodTemplate", "ReplicationController", "ReplicaSet", "Deployment", "StatefulSet", "DaemonSet", "Job", "CronJob", "PersistentVolume"], "paths": ["{pod}.volumes[].glusterfs", "spec.glusterfs"], "removed": 26, "effect": 0, "subject": "glusterfs volume", "repl": "a volume from a CSI driver", "notes": "The in-tree glusterfs volume plugin is not available from v1.26 and has no CSI migration, so pods that mount it fail to start. Move the data to a volume from a CSI driver, then update the pod spec or PersistentVolume."},
-  {"id": "volume-cephfs", "kinds": ["Pod", "PodTemplate", "ReplicationController", "ReplicaSet", "Deployment", "StatefulSet", "DaemonSet", "Job", "CronJob", "PersistentVolume"], "paths": ["{pod}.volumes[].cephfs", "spec.cephfs"], "deprecated": 28, "removed": 31, "effect": 0, "subject": "cephfs volume", "repl": "the Ceph CSI driver (cephfs.csi.ceph.com)", "notes": "The in-tree cephfs volume plugin is not available from v1.31 and has no CSI migration, so pods that mount it fail to start. Move the data to a volume from a CSI driver, then update the pod spec or PersistentVolume."},
-  {"id": "volume-rbd", "kinds": ["Pod", "PodTemplate", "ReplicationController", "ReplicaSet", "Deployment", "StatefulSet", "DaemonSet", "Job", "CronJob", "PersistentVolume"], "paths": ["{pod}.volumes[].rbd", "spec.rbd"], "deprecated": 28, "removed": 31, "effect": 0, "subject": "rbd volume", "repl": "the Ceph CSI driver (rbd.csi.ceph.com)", "notes": "The in-tree rbd volume plugin is not available from v1.31 and has no CSI migration, so pods that mount it fail to start. Move the data to a volume from a CSI driver, then update the pod spec or PersistentVolume."},
-  {"id": "volume-cinder", "kinds": ["Pod", "PodTemplate", "ReplicationController", "ReplicaSet", "Deployment", "StatefulSet", "DaemonSet", "Job", "CronJob", "PersistentVolume"], "paths": ["{pod}.volumes[].cinder", "spec.cinder"], "removed": 26, "effect": 2, "subject": "cinder volume", "repl": "the cinder.csi.openstack.org CSI driver", "notes": "The in-tree cinder driver is removed from v1.26. Kubernetes redirects these volumes to the cinder.csi.openstack.org CSI driver, so they keep working only if that driver is installed in the cluster. Check it is installed before you upgrade, and use it directly for new volumes."},
-  {"id": "volume-awselasticblockstore", "kinds": ["Pod", "PodTemplate", "ReplicationController", "ReplicaSet", "Deployment", "StatefulSet", "DaemonSet", "Job", "CronJob", "PersistentVolume"], "paths": ["{pod}.volumes[].awsElasticBlockStore", "spec.awsElasticBlockStore"], "removed": 27, "effect": 2, "subject": "awsElasticBlockStore volume", "repl": "the ebs.csi.aws.com CSI driver", "notes": "The in-tree awsElasticBlockStore driver is removed from v1.27. Kubernetes redirects these volumes to the ebs.csi.aws.com CSI driver, so they keep working only if that driver is installed in the cluster. Check it is installed before you upgrade, and use it directly for new volumes."},
-  {"id": "volume-azuredisk", "kinds": ["Pod", "PodTemplate", "ReplicationController", "ReplicaSet", "Deployment", "StatefulSet", "DaemonSet", "Job", "CronJob", "PersistentVolume"], "paths": ["{pod}.volumes[].azureDisk", "spec.azureDisk"], "removed": 27, "effect": 2, "subject": "azureDisk volume", "repl": "the disk.csi.azure.com CSI driver", "notes": "The in-tree azureDisk driver is removed from v1.27. Kubernetes redirects these volumes to the disk.csi.azure.com CSI driver, so they keep working only if that driver is installed in the cluster. Check it is installed before you upgrade, and use it directly for new volumes."},
-  {"id": "volume-gcepersistentdisk", "kinds": ["Pod", "PodTemplate", "ReplicationController", "ReplicaSet", "Deployment", "StatefulSet", "DaemonSet", "Job", "CronJob", "PersistentVolume"], "paths": ["{pod}.volumes[].gcePersistentDisk", "spec.gcePersistentDisk"], "removed": 28, "effect": 2, "subject": "gcePersistentDisk volume", "repl": "the pd.csi.storage.gke.io CSI driver", "notes": "The in-tree gcePersistentDisk driver is removed from v1.28. Kubernetes redirects these volumes to the pd.csi.storage.gke.io CSI driver, so they keep working only if that driver is installed in the cluster. Check it is installed before you upgrade, and use it directly for new volumes."},
-  {"id": "volume-azurefile", "kinds": ["Pod", "PodTemplate", "ReplicationController", "ReplicaSet", "Deployment", "StatefulSet", "DaemonSet", "Job", "CronJob", "PersistentVolume"], "paths": ["{pod}.volumes[].azureFile", "spec.azureFile"], "removed": 30, "effect": 2, "subject": "azureFile volume", "repl": "the file.csi.azure.com CSI driver", "notes": "The in-tree azureFile driver is removed from v1.30. Kubernetes redirects these volumes to the file.csi.azure.com CSI driver, so they keep working only if that driver is installed in the cluster. Check it is installed before you upgrade, and use it directly for new volumes."},
-  {"id": "volume-vspherevolume", "kinds": ["Pod", "PodTemplate", "ReplicationController", "ReplicaSet", "Deployment", "StatefulSet", "DaemonSet", "Job", "CronJob", "PersistentVolume"], "paths": ["{pod}.volumes[].vsphereVolume", "spec.vsphereVolume"], "removed": 30, "effect": 2, "subject": "vsphereVolume volume", "repl": "the csi.vsphere.vmware.com CSI driver", "notes": "The in-tree vsphereVolume driver is removed from v1.30. Kubernetes redirects these volumes to the csi.vsphere.vmware.com CSI driver, so they keep working only if that driver is installed in the cluster. Check it is installed before you upgrade, and use it directly for new volumes."},
-  {"id": "volume-portworxvolume", "kinds": ["Pod", "PodTemplate", "ReplicationController", "ReplicaSet", "Deployment", "StatefulSet", "DaemonSet", "Job", "CronJob", "PersistentVolume"], "paths": ["{pod}.volumes[].portworxVolume", "spec.portworxVolume"], "removed": 36, "effect": 2, "subject": "portworxVolume volume", "repl": "the pxd.portworx.com CSI driver", "notes": "The in-tree portworxVolume driver is removed from v1.36. Kubernetes redirects these volumes to the pxd.portworx.com CSI driver, so they keep working only if that driver is installed in the cluster. Check it is installed before you upgrade, and use it directly for new volumes."},
-  {"id": "ingress-nginx-annotations", "kinds": ["Ingress"], "paths": ["metadata.annotations.nginx.ingress.kubernetes.io/*"], "effect": 3, "subject": "Ingress NGINX annotations", "label": "Controller retired", "repl": "Gateway API (HTTPRoute) or another maintained Ingress controller", "notes": "The community Ingress NGINX controller was retired on 24 March 2026: no further releases, bug fixes or security patches. nginx.ingress.kubernetes.io annotations only work with that controller. Plan a move to Gateway API or another maintained controller, and find an equivalent for each annotation you rely on."},
-  {"id": "ingress-nginx-class", "kinds": ["IngressClass"], "paths": ["spec.controller"], "value": "k8s.io/ingress-nginx", "effect": 3, "subject": "Ingress NGINX controller", "label": "Controller retired", "repl": "Gateway API (GatewayClass) or another maintained Ingress controller", "notes": "The community Ingress NGINX controller was retired on 24 March 2026: no further releases, bug fixes or security patches. Every Ingress that uses this class depends on it. Plan a move to Gateway API or another maintained controller."},
-  {"id": "seccomp-annotation", "kinds": ["Pod", "PodTemplate", "ReplicationController", "ReplicaSet", "Deployment", "StatefulSet", "DaemonSet", "Job", "CronJob"], "paths": ["{podmeta}.annotations.seccomp.security.alpha.kubernetes.io/pod", "{podmeta}.annotations.container.seccomp.security.alpha.kubernetes.io/*"], "deprecated": 19, "removed": 25, "effect": 1, "subject": "seccomp annotation", "repl": "securityContext.seccompProfile", "notes": "Seccomp annotations are deprecated since v1.19 and have no effect from v1.25, so the container can run without the profile you meant to apply. Set securityContext.seccompProfile on the pod or container and remove the annotation."},
-  {"id": "apparmor-annotation", "kinds": ["Pod", "PodTemplate", "ReplicationController", "ReplicaSet", "Deployment", "StatefulSet", "DaemonSet", "Job", "CronJob"], "paths": ["{podmeta}.annotations.container.apparmor.security.beta.kubernetes.io/*"], "deprecated": 30, "effect": 3, "subject": "AppArmor annotation", "label": "Annotation deprecated since v1.30", "repl": "securityContext.appArmorProfile", "notes": "AppArmor annotations are deprecated from v1.30, when the securityContext.appArmorProfile field became stable. Set the field on the pod or container and remove the annotation."}
-]/*end-field-rules*/;
-var POD_ROOTS = /*pod-roots*/{"CronJob":["spec.jobTemplate.spec.template.spec","spec.jobTemplate.spec.template.metadata"],"DaemonSet":["spec.template.spec","spec.template.metadata"],"Deployment":["spec.template.spec","spec.template.metadata"],"Job":["spec.template.spec","spec.template.metadata"],"Pod":["spec","metadata"],"PodTemplate":["template.spec","template.metadata"],"ReplicaSet":["spec.template.spec","spec.template.metadata"],"ReplicationController":["spec.template.spec","spec.template.metadata"],"StatefulSet":["spec.template.spec","spec.template.metadata"]}/*end-pod-roots*/;
-function expandPath(path, kind) {
-  if (path.indexOf("{pod") === -1) return path;
-  var roots = POD_ROOTS[kind];
-  if (!roots) return null;
-  return path.split("{podmeta}").join(roots[1]).split("{pod}").join(roots[0]);
-}
-function unsetValue(v) { return v === "" || v === "null" || v === "~" || v === "[]" || v === "{}"; }
-// IP and CIDR values that the API server accepted until v1.36 and strict
-// validation (KEP-4858) rejects. Mirrors ip.go.
-var MAPPED = /^(?:::|(?:0{1,4}:){5})ffff:(?:\d+\.\d+\.\d+\.\d+|[0-9a-f]{1,4}:[0-9a-f]{1,4})$/i;
-function quad(v) {
-  if (!/^\d+\.\d+\.\d+\.\d+$/.test(v)) return null;
-  var parts = v.split("."), addr = 0, zeros = false;
-  for (var i = 0; i < 4; i++) {
-    if (+parts[i] > 255) return null;
-    if (parts[i].length > 1 && parts[i].charAt(0) === "0") zeros = true;
-    addr = addr * 256 + (+parts[i]);
-  }
-  return { addr: addr, zeros: zeros };
-}
-// An IPv6 address as eight 16-bit groups, or null.
-function groups6(v) {
-  if (!/^[0-9a-f:.]+$/i.test(v) || v.indexOf(":") === -1) return null;
-  var tail = /^(.*:)(\d+\.\d+\.\d+\.\d+)$/.exec(v);
-  if (tail) {
-    var q = quad(tail[2]);
-    if (!q || q.zeros) return null;
-    v = tail[1] + Math.floor(q.addr / 65536).toString(16) + ":" + (q.addr % 65536).toString(16);
-  }
-  var halves = v.split("::");
-  if (halves.length > 2) return null;
-  var read = function (h) { return h === "" ? [] : h.split(":"); };
-  var a = read(halves[0]), b = halves.length === 2 ? read(halves[1]) : [];
-  if (halves.length === 1 ? a.length !== 8 : a.length + b.length > 7) return null;
-  while (halves.length === 2 && a.length + b.length < 8) a.push("0");
-  var all = a.concat(b);
-  if (!all.every(function (g) { return /^[0-9a-f]{1,4}$/i.test(g); })) return null;
-  return all.map(function (g) { return parseInt(g, 16); });
-}
-function looseIP(v) { var q = quad(v); return q ? q.zeros : MAPPED.test(v); }
-function looseCIDR(v) {
-  var m = /^([^\/]+)\/(\d+)$/.exec(v);
-  if (!m) return false;
-  var bits = +m[2], padded = m[2].length > 1 && m[2].charAt(0) === "0", q = quad(m[1]);
-  if (q) return bits <= 32 && (q.zeros || padded || q.addr % Math.pow(2, 32 - bits) !== 0);
-  var g = groups6(m[1]);
-  if (!g || bits > 128) return false;
-  if (padded || MAPPED.test(m[1])) return true;
-  return g.some(function (n, i) { var keep = Math.min(16, Math.max(0, bits - i * 16)); return n % Math.pow(2, 16 - keep) !== 0; });
-}
-function looseValue(check, v) { return check === "cidr" ? looseCIDR(v) : looseIP(v); }
-// Line of the first entry the rule matches, or -1.
-function matchRule(fr, r) {
-  if (fr.kinds.indexOf(r.kind) === -1) return -1;
-  var entries = r.entries || [];
-  for (var p = 0; p < fr.paths.length; p++) {
-    var pat = expandPath(fr.paths[p], r.kind);
-    if (pat === null) continue;
-    var prefix = pat.charAt(pat.length - 1) === "*";
-    if (prefix) pat = pat.slice(0, -1);
-    for (var i = 0; i < entries.length; i++) {
-      var e = entries[i];
-      if (fr.check) {
-        if (e.path === pat && looseValue(fr.check, e.value)) return e.line;
-        continue;
-      }
-      if (prefix) {
-        if (e.path.indexOf(pat) !== 0 || (fr.value && e.value !== fr.value)) continue;
-        return e.line;
-      }
-      if (e.path !== pat) continue;
-      if (fr.value) { if (e.value === fr.value) return e.line; continue; }
-      if (!unsetValue(e.value)) return e.line;
-      var next = entries[i + 1] && entries[i + 1].path;
-      if (next && (next.indexOf(pat + ".") === 0 || next.indexOf(pat + "[]") === 0)) return e.line;
-    }
-  }
-  return -1;
-}
-function fieldFindings(r, cur, tgt) {
-  var out = [];
-  FIELD_RULES.forEach(function (fr) {
-    var line = matchRule(fr, r);
-    if (line === -1) return;
-    var removed = fr.removed || 0, deprecated = fr.deprecated || 0;
-    var f = { res: r, status: "notice", removed: removed || null, deprecated: deprecated, field: fr.subject, fieldLine: line, rule: fr.id,
-      repl: fr.repl, since: null, via: null, notes: fr.notes, auto: false, migrateNow: true };
-    if (fr.effect === 0) {
-      if (cur >= removed) { f.status = "broken"; f.headline = "Not working since v1." + removed; }
-      else if (tgt >= removed) { f.status = "blocker"; f.headline = "Breaks at v1." + removed; }
-      else { f.status = "warning"; f.headline = "Deprecated, stops working in v1." + removed; }
-    } else if (fr.effect === 1) {
-      if (tgt >= removed) f.headline = "Ignored since v1." + removed;
-      else if (tgt >= deprecated) f.headline = "Deprecated since v1." + deprecated;
-      else return;
-    } else if (fr.effect === 2) {
-      if (tgt < removed) return;
-      f.headline = "In-tree driver removed in v1." + removed;
-    } else {
-      if (tgt < deprecated) return;
-      f.headline = fr.label || "Field deprecated since v1." + deprecated;
-    }
-    out.push(f);
-  });
-  return out;
-}
-// API groups of tool and component configuration files, not cluster resources.
-var CONFIG_GROUPS = ["kustomize.config.k8s.io", "config.kubernetes.io", "kubelet.config.k8s.io",
-  "kubeproxy.config.k8s.io", "kubescheduler.config.k8s.io", "apiserver.config.k8s.io",
-  "apiserver.k8s.io", "audit.k8s.io", "kubeadm.k8s.io", "kubectl.config.k8s.io",
-  "kind.x-k8s.io", "client.authentication.k8s.io"];
-function isConfigFile(av, kind) {
-  if (av === "v1" && kind === "Config") return true;
-  var i = av.indexOf("/");
-  return i > 0 && CONFIG_GROUPS.indexOf(av.slice(0, i)) !== -1;
-}
-function coverage(cur, tgt) {
-  var out = [];
-  if (cur < FIRST_COVERED) out.push("Removals before v1." + FIRST_COVERED + " are not checked. Upgrades from v1." + cur + " may hit removals this report does not list.");
-  if (tgt > VERIFIED_THROUGH) out.push("Rules were last checked against v1." + VERIFIED_THROUGH + ". Removals in " +
-    (tgt > VERIFIED_THROUGH + 1 ? "v1." + (VERIFIED_THROUGH + 1) + " to v1." + tgt : "v1." + tgt) +
-    " are not covered yet, so check the Deprecated API Migration Guide for that range.");
-  return out;
-}
-function findRule(av, kind) {
-  for (var i = 0; i < RULES.length; i++) if (RULES[i].av === av && RULES[i].kinds.indexOf(kind) !== -1) return RULES[i];
-  return null;
-}
-function findDeprecation(av, kind) {
-  for (var i = 0; i < DEPRECATIONS.length; i++) if (DEPRECATIONS[i].av === av && DEPRECATIONS[i].kinds.indexOf(kind) !== -1) return DEPRECATIONS[i];
-  return null;
-}
-// Follow replacements until one is still served at the target version.
-function resolveReplacement(rule, kind, tgt) {
-  var chain = [], r = rule, guard = 0;
-  while (r && r.repl && guard++ < 6) {
-    chain.push({ av: r.repl, since: r.since, notes: r.notes });
-    var next = findRule(r.repl, kind);
-    if (!next || tgt < next.removed) break;
-    r = next;
-  }
-  if (r && !r.repl) return { av: null, since: null, chain: chain };
-  var last = chain[chain.length - 1];
-  return last ? { av: last.av, since: last.since, chain: chain } : { av: null, since: null, chain: chain };
-}
+<div class="wrap lower">
+  <section class="compare" id="pricing" aria-labelledby="pricingTitle">
+    <h2 id="pricingTitle">Free to check, €149 to have it planned</h2>
+    <div class="scroll">
+    <table>
+      <thead><tr><td></td><th scope="col">Free <small>No account</small></th><th scope="col">Upgrade Pack <small>€149 once, plus VAT</small></th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Which of your resources stop working, up to v1.38</th><td>Yes</td><td>Yes</td></tr>
+        <tr><th scope="row">Which add-ons have to move, and which have nowhere to go yet</th><td>Yes</td><td>Yes</td></tr>
+        <tr><th scope="row">Command line tool and GitHub Action</th><td>Yes</td><td>Yes</td></tr>
+        <tr><th scope="row">The version each add-on moves to, and before which release</th><td class="no">No</td><td>Yes</td></tr>
+        <tr><th scope="row">Every step in order, with commands for EKS, GKE, AKS or kubeadm</th><td class="no">First part</td><td>Yes</td></tr>
+        <tr><th scope="row">The fewest node rollouts that get you there</th><td class="no">No</td><td>Yes</td></tr>
+        <tr><th scope="row">Your manifests rewritten, not only the <code>apiVersion</code> line</th><td class="no">One resource</td><td>Yes</td></tr>
+        <tr><th scope="row">Print it, copy it as Markdown, download the files</th><td class="no">No</td><td>Yes</td></tr>
+      </tbody>
+    </table>
+    </div>
+    <p id="buyRow"><a class="button" href="buy/pack?from=pricing" data-buy>Buy the Upgrade Pack, €149</a></p>
+    <p class="quiet">No subscription and nothing renews. Full refund within 14 days if it does not help.</p>
+    <p class="quiet">Want the free report as a comment on every pull request? That is Shipshape Team, planned at €49 a month. <a href="mailto:support@shipshapek8s.com?subject=Shipshape%20Team">Email us</a> if you would use it, and you will hear first.</p>
+  </section>
 
-function cleanValue(v) {
-  v = v.trim();
-  if (v.indexOf("{{") !== -1) return { templated: true, value: v };
-  var q = v.charAt(0);
-  if (q === '"' || q === "'") {
-    var end = v.indexOf(q, 1);
-    return { value: end > 0 ? v.slice(1, end) : v.slice(1) };
-  }
-  var hash = v.search(/\s#/);
-  if (hash !== -1) v = v.slice(0, hash);
-  return { value: v.trim() };
-}
-function lineInfo(line) {
-  if (/^\s*(#.*)?$/.test(line)) return null; // blank or comment
-  var m = /^(\s*)((?:-\s+)*)/.exec(line);
-  return { lead: m[1].length, content: m[1].length + m[2].length, dash: m[2].length > 0, text: line.slice(m[1].length + m[2].length) };
-}
-function isDocSep(line) { return /^(---|\.\.\.)(\s|$)/.test(line); }
-var ANY_KEY = /^(?:"([^"]*)"|'([^']*)'|([^\s:#'"{}\[\],][^:#]*?))\s*:(?:\s+(.*))?$/;
-function joinPath(parent, key) { return parent === "" ? key : parent + "." + key; }
-// Every key and list item of a resource as { path, value, line }, following
-// indentation like YAML. Block scalars (| and >) are skipped and flow
-// mappings ({a: b}) are opened. Mirrors walkYAML in scan.go.
-function walkYaml(lines, start, end, indent) {
-  var out = [], stack = [], skip = -1;
-  function top() { return stack.length ? stack[stack.length - 1] : { col: -1, path: "", item: false }; }
-  for (var j = start; j <= end; j++) {
-    var li = lineInfo(lines[j]);
-    if (!li) continue;
-    if (skip >= 0) { if (li.lead > skip) continue; skip = -1; }
-    var text = li.text, col = li.content;
-    if (li.dash && li.lead >= indent) {
-      while (stack.length && (top().col > li.lead || (top().col === li.lead && top().item))) stack.pop();
-      if (!stack.length) continue;
-      var ip = top().path + "[]";
-      stack.push({ col: li.lead, path: ip, item: true });
-      if (!ANY_KEY.exec(text)) {
-        var iv = cleanValue(text).value, it = text.trim();
-        if (/^[|>][0-9+-]*(\s+#.*)?$/.test(it)) { iv = it.charAt(0); skip = li.lead; }
-        out.push({ path: ip, value: iv, line: j + 1 });
-        flowEntries(out, ip, iv, j + 1, 0);
-        continue;
-      }
-      out.push({ path: ip, value: "", line: j + 1 });
-    }
-    var km = ANY_KEY.exec(text);
-    if (!km) continue;
-    while (stack.length && top().col >= col) stack.pop();
-    var p = joinPath(top().path, (km[1] || "") + (km[2] || "") + (km[3] || ""));
-    var raw = (km[4] || "").trim(), v = cleanValue(raw).value;
-    if (/^[|>][0-9+-]*(\s+#.*)?$/.test(raw)) { v = raw.charAt(0); skip = col; }
-    out.push({ path: p, value: v, line: j + 1 });
-    stack.push({ col: col, path: p, item: false });
-    flowEntries(out, p, v, j + 1, 0);
-  }
-  return out;
-}
-// Opens a one-line flow mapping or list such as {a: b, c: [{d: e}]}, a few
-// levels deep.
-function flowEntries(out, path, v, line, depth) {
-  if (depth > 6 || v.length < 2) return;
-  var open = v.charAt(0), close = v.charAt(v.length - 1);
-  if (open === "[" && close === "]") {
-    splitFlow(v.slice(1, -1)).forEach(function (part) {
-      if (!part.trim()) return;
-      var iv = cleanValue(part).value;
-      out.push({ path: path + "[]", value: iv, line: line });
-      flowEntries(out, path + "[]", iv, line, depth + 1);
-    });
-    return;
-  }
-  if (open !== "{" || close !== "}") return;
-  splitFlow(v.slice(1, -1)).forEach(function (part) {
-    var fm = ANY_KEY.exec(part.trim());
-    if (!fm) return;
-    var fv = cleanValue(fm[4] || "").value, fp = joinPath(path, (fm[1] || "") + (fm[2] || "") + (fm[3] || ""));
-    out.push({ path: fp, value: fv, line: line });
-    flowEntries(out, fp, fv, line, depth + 1);
-  });
-}
-function splitFlow(s) {
-  var parts = [], depth = 0, last = 0, quote = "";
-  for (var i = 0; i < s.length; i++) {
-    var c = s.charAt(i);
-    if (quote) { if (c === quote) quote = ""; }
-    else if (c === '"' || c === "'") quote = c;
-    else if (c === "{" || c === "[") depth++;
-    else if (c === "}" || c === "]") depth--;
-    else if (c === "," && depth === 0) { parts.push(s.slice(last, i)); last = i + 1; }
-  }
-  parts.push(s.slice(last));
-  return parts;
-}
-function jsonScalar(v) {
-  if (v === null || v === undefined) return "null";
-  if (Array.isArray(v)) return v.length ? "" : "[]";
-  if (typeof v === "object") return Object.keys(v).length ? "" : "{}";
-  return String(v);
-}
-function walkJson(prefix, v, out) {
-  if (Array.isArray(v)) {
-    v.forEach(function (e) { out.push({ path: prefix + "[]", value: jsonScalar(e), line: 0 }); walkJson(prefix + "[]", e, out); });
-  } else if (v && typeof v === "object") {
-    Object.keys(v).sort().forEach(function (k) { var p = joinPath(prefix, k); out.push({ path: p, value: jsonScalar(v[k]), line: 0 }); walkJson(p, v[k], out); });
-  }
-  return out;
-}
+  <section class="faq" aria-labelledby="faqTitle">
+    <h2 id="faqTitle">Questions</h2>
+    <details><summary>Is my YAML sent anywhere?</summary>
+      <p>No. The checks and the Upgrade Pack run in your browser, and the page's security policy (<code>connect-src 'none'</code>) stops its scripts from opening any connection. Load the page, turn off your network and it still works.</p></details>
+    <details><summary>What should I paste?</summary>
+      <p>The manifests you deploy: plain files, or the output of <code>helm template</code> or <code>kustomize build</code>. Avoid <code>kubectl get -o yaml</code>. A cluster reports objects in its preferred API version, not the one you wrote, so old versions can be missed. <code>helm list -A</code> adds your add-ons.</p></details>
+    <details><summary>How do I know the rewritten manifests are right?</summary>
+      <p>You see every change as a diff, and nothing is applied for you. The rewriter's own test manifests were accepted by a real v1.38 API server and compared with Kubernetes' own converter. When a change needs your judgement, Shipshape says so and leaves the resource alone. Run <code>kubectl apply --dry-run=server</code> before you merge.</p></details>
+    <details><summary>Where does the add-on data come from?</summary>
+      <p>From each project's own compatibility page, last checked on <span id="checked"></span>. Each add-on links to its page, and so do the steps that rest on someone else's documentation.</p></details>
+    <details><summary>Does it touch my cluster?</summary>
+      <p>No. It never asks for access or credentials. You run the commands, in your own change window.</p></details>
+    <details><summary>Will I get a receipt with VAT on it?</summary>
+      <p>Stripe takes the payment, adds VAT where it applies and emails you the receipt. If your finance team needs anything else on it, email <a href="mailto:support@shipshapek8s.com">support@shipshapek8s.com</a>.</p></details>
+    <details><summary>I bought the Pack. How do I open it on another computer?</summary>
+      <p>Open the link you were given after paying. If you no longer have it, email <a href="mailto:support@shipshapek8s.com">support@shipshapek8s.com</a> with your receipt.</p></details>
+  </section>
+</div>
+</main>
 
-function parseYaml(text, file) {
-  var lines = text.split(/\r?\n/), out = [];
-  for (var i = 0; i < lines.length; i++) {
-    var m = /^(\s*)((?:-\s+)*)["']?apiVersion["']?\s*:\s*(.*)$/.exec(lines[i]);
-    if (!m) continue;
-    var indent = m[1].length + m[2].length;
-    var av = cleanValue(m[3]);
-    // block bounds
-    var start = i, end = i, j, li;
-    if (!m[2].length) {
-      for (j = i - 1; j >= 0; j--) {
-        if (isDocSep(lines[j])) break;
-        li = lineInfo(lines[j]);
-        if (!li) continue;
-        if (li.content < indent) break;
-        start = j;
-        if (li.content === indent && li.dash) break;
-      }
-    }
-    for (j = i + 1; j < lines.length; j++) {
-      if (isDocSep(lines[j])) break;
-      li = lineInfo(lines[j]);
-      if (!li) continue;
-      if (li.content < indent) break;
-      if (li.dash && li.lead < indent) break;
-      end = j;
-    }
-    var kind = null, name = null, ns = null, kindTemplated = false;
-    for (j = start; j <= end; j++) {
-      li = lineInfo(lines[j]);
-      if (!li || li.content !== indent) continue;
-      var km = /^["']?kind["']?\s*:\s*(.*)$/.exec(li.text);
-      if (km && kind === null) { var kv = cleanValue(km[1]); kind = kv.value; kindTemplated = !!kv.templated; }
-      if (/^["']?metadata["']?\s*:/.test(li.text)) {
-        var childIndent = -1;
-        for (var k = j + 1; k <= end; k++) {
-          var ci = lineInfo(lines[k]);
-          if (!ci) continue;
-          if (ci.content <= indent) break;
-          if (childIndent === -1) childIndent = ci.content;
-          if (ci.content !== childIndent) continue;
-          var nm = /^["']?name["']?\s*:\s*(.*)$/.exec(ci.text);
-          if (nm && name === null) name = cleanValue(nm[1]).value;
-          var nsm = /^["']?namespace["']?\s*:\s*(.*)$/.exec(ci.text);
-          if (nsm && ns === null) ns = cleanValue(nsm[1]).value;
-        }
-      }
-    }
-    if (!kind) continue;
-    var nested = false;
-    if (indent > 0) {
-      nested = true;
-      for (j = start - 1; j >= 0; j--) {
-        if (isDocSep(lines[j])) break;
-        li = lineInfo(lines[j]);
-        if (!li) continue;
-        if (li.content < indent) { if (/^["']?items["']?\s*:/.test(li.text)) nested = false; break; }
-      }
-    }
-    if (kind === "List" && av.value === "v1") continue;
-    var entries = nested ? [] : walkYaml(lines, start, end, indent);
-    entries.forEach(function (e) { // metadata: {name: x} on one line
-      if (e.path === "metadata.name" && !name) name = e.value;
-      if (e.path === "metadata.namespace" && !ns) ns = e.value;
-    });
-    out.push({ file: file, line: i + 1, apiVersion: av.value, kind: kind, name: name, namespace: ns, nested: nested, templated: !!av.templated || kindTemplated, start: start, end: end, indent: indent, entries: entries });
-  }
-  return out;
-}
-function parseJson(text, file) {
-  var out = [], data;
-  try { data = JSON.parse(text); } catch (e) { return null; }
-  (function walk(o) {
-    if (Array.isArray(o)) { o.forEach(walk); return; }
-    if (!o || typeof o !== "object") return;
-    if (typeof o.apiVersion === "string" && typeof o.kind === "string") {
-      if (Array.isArray(o.items)) { o.items.forEach(walk); if (/List$/.test(o.kind)) return; }
-      var md = o.metadata || {};
-      out.push({ file: file, line: null, apiVersion: o.apiVersion, kind: o.kind, name: md.name || null, namespace: md.namespace || null, nested: false, templated: false, entries: walkJson("", o, []) });
-    }
-  })(data);
-  return out;
-}
-function parseSource(text, file) {
-  var t = text.trim();
-  if (!t) return [];
-  if (t.charAt(0) === "{" || t.charAt(0) === "[") { var j = parseJson(t, file); if (j) return j; }
-  return parseYaml(text, file);
-}
-
-function evaluate(resources, cur, tgt) {
-  var findings = [], scanned = 0, templated = 0, ignored = 0, breaking = 0, deprecated = 0, flagged = 0;
-  resources.forEach(function (r) {
-    if (r.templated) { templated++; return; }
-    if (isConfigFile(r.apiVersion, r.kind)) { if (!r.nested) ignored++; return; }
-    var rule = findRule(r.apiVersion, r.kind);
-    var dep = rule ? null : findDeprecation(r.apiVersion, r.kind);
-    if (r.nested && !rule) return; // nested refs only matter when they point at a removed API
-    if (!r.nested) scanned++;
-    var found = [];
-    if (rule) {
-      var status = cur >= rule.removed ? "broken" : (tgt >= rule.removed ? "blocker" : "warning");
-      var res = resolveReplacement(rule, r.kind, tgt);
-      var direct = res.chain.length <= 1;
-      found.push({
-        res: r, status: status, removed: rule.removed, repl: res.av, since: res.since,
-        via: direct ? null : res.chain.slice(0, -1).map(function (c) { return c.av; }),
-        steps: res.chain.map(function (c) { var n = findRule(c.av, r.kind); return { av: c.av, since: c.since, until: n ? n.removed - 1 : null }; }),
-        notes: res.chain.length ? res.chain.map(function (c) { return c.notes; }).filter(Boolean).join(" ") : rule.notes,
-        auto: !!rule.repl && direct && !rule.manual && !r.nested,
-        migrateNow: res.since !== null && res.since <= cur
-      });
-    } else if (dep && tgt >= dep.deprecated) {
-      found.push({ res: r, status: "notice", removed: null, deprecated: dep.deprecated, repl: dep.repl, since: null, via: null, notes: dep.notes, auto: false, migrateNow: true });
-    }
-    if (!r.nested) found = found.concat(fieldFindings(r, cur, tgt));
-    findings = findings.concat(found);
-    var isBreaking = function (f) { return f.status === "broken" || f.status === "blocker"; };
-    // A nested reference counts once per finding. A resource counts once
-    // however many findings it has, by its most serious one.
-    if (r.nested) found.forEach(function (f) { if (isBreaking(f)) breaking++; else deprecated++; });
-    else if (found.length) { flagged++; if (found.some(isBreaking)) breaking++; else deprecated++; }
-  });
-  var order = { broken: 0, blocker: 1, warning: 2, notice: 3 };
-  findings.sort(function (a, b) { return order[a.status] - order[b.status] || (a.removed || 0) - (b.removed || 0); });
-  return { findings: findings, scanned: scanned, breaking: breaking, deprecated: deprecated, ready: Math.max(0, scanned - flagged), templated: templated, ignored: ignored, caveats: coverage(cur, tgt) };
-}
-function where(f) {
-  var line = f.fieldLine || f.res.line;
-  return f.res.file + (line ? ":" + line : "");
-}
-function hopCounts(findings, cur, tgt) {
-  var hops = [];
-  for (var v = cur; v <= tgt; v++) {
-    hops.push({ v: v, n: findings.filter(function (f) { return f.removed === v && f.status === "blocker"; }).length });
-  }
-  return hops;
-}
-function applyFixes(text, file, findings) {
-  var lines = text.split(/\r?\n/), n = 0;
-  findings.forEach(function (f) {
-    if (!f.auto || f.res.file !== file || !f.res.line) return;
-    var idx = f.res.line - 1;
-    if (lines[idx] && lines[idx].indexOf(f.res.apiVersion) !== -1) { lines[idx] = lines[idx].replace(f.res.apiVersion, f.repl); n++; }
-  });
-  return { text: lines.join("\n"), count: n };
-}
-function label(f) {
-  if (f.headline) return f.headline;
-  return f.status === "broken" ? "Already not served on v1." + f.removed + "+" :
-    f.status === "blocker" ? "Breaks at v1." + f.removed :
-    f.status === "warning" ? "Deprecated, removed in v1." + f.removed : "Deprecated since v1." + f.deprecated;
-}
-function advice(f, cur) {
-  if (!f.repl || f.field) return "";
-  if (f.status === "notice") return "";
-  if (f.via) return "No single API version spans this upgrade, so migrate in steps: " + f.steps.map(function (s) {
-    return s.av + " (served from v1." + s.since + (s.until ? " to v1." + s.until : "") + ")";
-  }).join(", then ") + ".";
-  if (f.migrateNow) return "The replacement is already served by v1." + cur + ", so you can migrate before upgrading.";
-  return "The replacement first appears in v1." + f.since + ". Upgrade to v1." + f.since + " (no later than v1." + (f.removed - 1) + "), migrate this resource, then continue.";
-}
-function markdownReport(result, cur, tgt) {
-  var md = "# Kubernetes upgrade readiness: v1." + cur + " to v1." + tgt + "\n\n";
-  (result.caveats || []).forEach(function (c) { md += "> **Note:** " + c + "\n\n"; });
-  md += "- Resources scanned: " + result.scanned + "\n- Break on upgrade: " + result.breaking + "\n- Deprecated: " + result.deprecated + "\n- Ready: " + result.ready + "\n";
-  if (result.templated) md += "- Skipped (unrendered template values): " + result.templated + "\n";
-  if (result.ignored) md += "- Ignored (configuration files, not cluster resources): " + result.ignored + "\n";
-  if (!result.findings.length) return md + "\nNo removed or deprecated APIs, fields or volume types found.\n";
-  md += "\n| Status | Resource | Uses | Replace with | Where |\n|---|---|---|---|---|\n";
-  result.findings.forEach(function (f) {
-    var r = f.res;
-    md += "| " + label(f) + " | " + r.kind + (r.name ? "/" + r.name : "") + (r.namespace ? " (" + r.namespace + ")" : "") + (r.nested ? " (nested reference)" : "") +
-      " | `" + (f.field || r.apiVersion) + "` | " + (f.field ? f.repl : f.repl ? "`" + f.repl + "`" : "No replacement API") + " | " + where(f) + " |\n";
-  });
-  md += "\n## Notes\n\n";
-  result.findings.forEach(function (f) {
-    var r = f.res, bits = [f.notes, advice(f, cur)].filter(Boolean).join(" ");
-    md += "- **" + r.kind + (r.name ? "/" + r.name : "") + "**: " + (bits || "Change the apiVersion. No field changes are needed.") + "\n";
-  });
-  return md;
-}
-if (typeof module !== "undefined") module.exports = { parseSource: parseSource, evaluate: evaluate, applyFixes: applyFixes, markdownReport: markdownReport, hopCounts: hopCounts, coverage: coverage, label: label, where: where, advice: advice, looseValue: looseValue, RULES: RULES, FIELD_RULES: FIELD_RULES };
-</script>
-
-<script>
-/* ---------- Site settings: edit these two lines when you launch ---------- */
-var SITE = {
-  teamCheckoutUrl: "",   // your Stripe Payment Link, e.g. https://buy.stripe.com/abc123
-  repoUrl: "https://github.com/20041540MichaelKelly/shipshape"
-};
-
-/* ---------- UI ---------- */
-(function () {
-  if (/^https:\/\//.test(SITE.teamCheckoutUrl)) {
-    var buy = document.getElementById("teamBuy");
-    buy.href = SITE.teamCheckoutUrl; buy.hidden = false;
-    document.getElementById("teamStatus").textContent = "Available now";
-    document.getElementById("planTeam").classList.add("live");
-  }
-  if (/^https:\/\//.test(SITE.repoUrl)) {
-    var repo = document.getElementById("repoLink");
-    repo.href = SITE.repoUrl; repo.parentNode.hidden = false;
-    document.getElementById("starLink").href = SITE.repoUrl;
-  }
-
-  var EXAMPLE = [
-    "# Example: a web shop last touched on Kubernetes 1.24",
-    "apiVersion: apps/v1",
-    "kind: Deployment",
-    "metadata:",
-    "  name: storefront",
-    "  namespace: shop",
-    "spec:",
-    "  replicas: 3",
-    "  selector:",
-    "    matchLabels: {app: storefront}",
-    "  template:",
-    "    metadata:",
-    "      labels: {app: storefront}",
-    "    spec:",
-    "      containers:",
-    "        - name: web",
-    "          image: registry.example.com/storefront:4.2.1",
-    "---",
-    "apiVersion: autoscaling/v2beta2",
-    "kind: HorizontalPodAutoscaler",
-    "metadata:",
-    "  name: storefront",
-    "  namespace: shop",
-    "spec:",
-    "  scaleTargetRef:",
-    "    apiVersion: apps/v1",
-    "    kind: Deployment",
-    "    name: storefront",
-    "  minReplicas: 3",
-    "  maxReplicas: 12",
-    "---",
-    "apiVersion: batch/v1beta1",
-    "kind: CronJob",
-    "metadata:",
-    "  name: nightly-invoices",
-    "  namespace: shop",
-    "spec:",
-    "  schedule: \"15 2 * * *\"",
-    "  jobTemplate:",
-    "    spec:",
-    "      template:",
-    "        spec:",
-    "          restartPolicy: OnFailure",
-    "          containers:",
-    "            - name: invoices",
-    "              image: registry.example.com/invoices:1.9.0",
-    "---",
-    "apiVersion: policy/v1beta1",
-    "kind: PodDisruptionBudget",
-    "metadata:",
-    "  name: storefront",
-    "  namespace: shop",
-    "spec:",
-    "  minAvailable: 2",
-    "  selector:",
-    "    matchLabels: {app: storefront}",
-    "---",
-    "apiVersion: flowcontrol.apiserver.k8s.io/v1beta2",
-    "kind: FlowSchema",
-    "metadata:",
-    "  name: shop-controllers",
-    "spec:",
-    "  priorityLevelConfiguration:",
-    "    name: workload-high",
-    "---",
-    "apiVersion: networking.k8s.io/v1",
-    "kind: Ingress",
-    "metadata:",
-    "  name: storefront",
-    "  namespace: shop",
-    "spec:",
-    "  rules:",
-    "    - host: shop.example.com",
-    "---",
-    "apiVersion: v1",
-    "kind: Endpoints",
-    "metadata:",
-    "  name: legacy-payments",
-    "  namespace: shop",
-    "subsets:",
-    "  - addresses: [{ip: 10.20.0.14}]",
-    "    ports: [{port: 8443}]",
-    ""
-  ].join("\n");
-
-  var $ = function (id) { return document.getElementById(id); };
-  var src = $("src"), cur = $("cur"), tgt = $("tgt");
-  var files = [], isExample = true, last = null, fixText = "";
-
-  function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
-  function store(k, v) { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { return null; } }
-
-  for (var v = 16; v <= MAX_VER; v++) {
-    cur.add(new Option("v1." + v, v));
-    tgt.add(new Option("v1." + v, v));
-  }
-  cur.value = store("ss-cur") || 24;
-  tgt.value = store("ss-tgt") || 33;
-  src.value = EXAMPLE;
-
-  function sources() {
-    var list = [];
-    if (src.value.trim()) list.push({ name: "pasted.yaml", text: src.value });
-    return list.concat(files);
-  }
-
-  function run() {
-    var c = +cur.value, t = +tgt.value;
-    store("ss-cur", c); store("ss-tgt", t);
-    var resources = [];
-    sources().forEach(function (s) { resources = resources.concat(parseSource(s.text, s.name)); });
-    var result = evaluate(resources, c, t);
-    last = { result: result, cur: c, tgt: t };
-    $("exTag").style.display = isExample ? "" : "none";
-    render(result, c, t);
-  }
-
-  function render(res, c, t) {
-    $("tAll").textContent = res.scanned;
-    $("tBad").textContent = res.breaking;
-    $("tWarn").textContent = res.deprecated;
-    $("tGood").textContent = res.ready;
-
-    var vd = $("verdict"), cls, head, sub;
-    var broken = res.findings.filter(function (f) { return f.status === "broken"; })
-      .map(function (f) { return f.res; }).filter(function (r, i, all) { return all.indexOf(r) === i; }).length;
-    if (t <= c) { cls = "idle"; head = "Pick a target newer than v1." + c; sub = "The target release has to be later than the one your cluster runs."; }
-    else if (!res.scanned && !res.findings.length) { cls = "idle"; head = "Nothing to check yet"; sub = res.templated ? "Found " + res.templated + " resource(s) with unrendered template values. Run helm template and paste the output." : "Paste manifests above or add files. Each resource needs an apiVersion and a kind."; }
-    else if (res.breaking) { cls = "bad"; head = "Not ready for v1." + t; sub = res.breaking + " of " + res.scanned + " resources use an API or feature that v1." + t + " no longer supports." + (broken ? " " + broken + " of them already fail on v1." + c + "." : "") + " Fix these before you upgrade."; }
-    else if (res.deprecated) { cls = "warn"; head = "Ready for v1." + t + ", with deprecations"; sub = "Nothing breaks on this upgrade. " + res.deprecated + " resource(s) use a deprecated API, field or component you should plan to move off."; }
-    else { cls = "good"; head = "Ready for v1." + t; sub = "All " + res.scanned + " resources use API versions that v1." + t + " still serves."; }
-    if (res.templated && cls !== "idle") sub += " Skipped " + res.templated + " resource(s) with unrendered template values.";
-    if (res.ignored && cls !== "idle") sub += " Ignored " + res.ignored + " configuration file(s) such as Kustomization or kubeconfig, which are not cluster resources.";
-    vd.className = "verdict " + cls;
-    vd.innerHTML = "<h2>" + esc(head) + "</h2><p>" + esc(sub) + "</p>" +
-      (t > c ? res.caveats.map(function (x) { return '<p class="small"><strong>Note:</strong> ' + esc(x) + "</p>"; }).join("") : "");
-
-    var path = $("path");
-    if (t <= c) path.innerHTML = '<div class="empty">No upgrade path to show.</div>';
-    else path.innerHTML = hopCounts(res.findings, c, t).map(function (h) {
-      var k = "hop" + (h.v === c ? " cur" : "") + (h.n ? " hit" : "") + (h.v === t ? " tgt" : "");
-      var n = h.v === c ? "now" : (h.n ? h.n + " break" + (h.n === 1 ? "s" : "") : "clear");
-      return '<div class="' + k + '"><span class="v">1.' + h.v + '</span><span class="n">' + n + "</span></div>";
-    }).join("");
-
-    var box = $("findings");
-    if (!res.findings.length) {
-      box.innerHTML = '<div class="empty">' + (res.scanned ? "No removed or deprecated API versions found." : "Findings appear here once there are manifests to scan.") + "</div>";
-    } else {
-      box.innerHTML = res.findings.map(function (f) {
-        var r = f.res;
-        var where = esc(f.res.file) + ((f.fieldLine || r.line) ? ":" + (f.fieldLine || r.line) : "") + (r.namespace ? " · namespace " + esc(r.namespace) : "") + (r.nested ? " · nested reference" : "");
-        var swap = f.field ? "<del>" + esc(f.field) + "</del> → <ins>" + esc(f.repl) + "</ins>" : "<del>" + esc(r.apiVersion) + "</del> → " + (f.repl ? "<ins>" + esc(f.repl) + "</ins>" : "<span>no replacement API</span>") + (f.via ? ' <span class="muted">(skipping ' + esc(f.via.join(", ")) + ", also removed)</span>" : "");
-        var tags = '<span class="pill ' + f.status + '">' + esc(label(f)) + "</span>";
-        if (f.status !== "notice") tags += f.auto ? '<span class="pill auto">Safe auto-fix</span>' : '<span class="pill manual">Needs manual changes</span>';
-        var body = [f.notes || (f.auto ? "Only the apiVersion changes. No field changes are needed." : ""), advice(f, c)].filter(Boolean).join(" ");
-        return '<article class="finding ' + f.status + '"><div class="fhead"><span class="name">' + esc(r.kind) + (r.name ? " / " + esc(r.name) : "") + "</span>" + tags + "</div>" +
-          '<div class="swap">' + swap + "</div>" + (body ? "<p>" + esc(body) + "</p>" : "") + '<div class="where">' + where + "</div></article>";
-      }).join("");
-    }
-
-    var autos = res.findings.filter(function (f) { return f.auto; }).length;
-    $("btnFix").disabled = !autos;
-    $("btnReport").disabled = !res.scanned && !res.findings.length;
-    if (!autos) { $("fixWrap").classList.remove("show"); }
-    else if ($("fixWrap").classList.contains("show")) buildFix();
-  }
-
-  function buildFix() {
-    if (!last) return;
-    var total = 0, parts = [], list = sources();
-    list.forEach(function (s) {
-      var fx = applyFixes(s.text, s.name, last.result.findings);
-      total += fx.count;
-      parts.push((list.length > 1 ? "# ----- " + s.name + " -----\n" : "") + fx.text);
-    });
-    fixText = parts.join("\n");
-    $("fixOut").value = fixText;
-    var manual = last.result.findings.filter(function (f) { return !f.auto && f.status !== "notice"; }).length;
-    $("fixNote").textContent = total + " apiVersion line(s) updated." + (manual ? " " + manual + " finding(s) need field changes and were left untouched." : "");
-  }
-
-  function toast(msg, bad) {
-    var el = $("toast"); el.textContent = msg; el.style.color = bad ? "var(--bad)" : "";
-    clearTimeout(toast.t); toast.t = setTimeout(function () { el.textContent = ""; }, 4000);
-  }
-  function copy(text, okMsg, fallbackEl) {
-    var fail = function () { toast("Copy was blocked by the browser. Select the text and copy it manually.", true); if (fallbackEl) { fallbackEl.focus(); fallbackEl.select(); } };
-    try { navigator.clipboard.writeText(text).then(function () { toast(okMsg); }, fail); } catch (e) { fail(); }
-  }
-  function renderChips() {
-    $("chips").innerHTML = files.map(function (f, i) {
-      return '<span class="chip">' + esc(f.name) + '<button type="button" data-i="' + i + '" aria-label="Remove ' + esc(f.name) + '">×</button></span>';
-    }).join("");
-  }
-  function addFiles(list) {
-    var pending = list.length;
-    if (!pending) return;
-    if (isExample) { src.value = ""; isExample = false; }
-    Array.prototype.forEach.call(list, function (file) {
-      var fr = new FileReader();
-      fr.onload = function () { files.push({ name: file.name, text: String(fr.result) }); done(); };
-      fr.onerror = function () { toast("Could not read " + file.name + ".", true); done(); };
-      fr.readAsText(file);
-    });
-    function done() { if (--pending === 0) { renderChips(); run(); } }
-  }
-
-  var timer;
-  src.addEventListener("input", function () { isExample = false; clearTimeout(timer); timer = setTimeout(run, 250); });
-  cur.addEventListener("change", run);
-  tgt.addEventListener("change", run);
-  $("files").addEventListener("change", function (e) { addFiles(e.target.files); e.target.value = ""; });
-  $("chips").addEventListener("click", function (e) {
-    var i = e.target.getAttribute && e.target.getAttribute("data-i");
-    if (i !== null && i !== undefined) { files.splice(+i, 1); renderChips(); run(); }
-  });
-  $("btnExample").addEventListener("click", function () { src.value = EXAMPLE; files = []; isExample = true; renderChips(); run(); });
-  $("btnClear").addEventListener("click", function () { src.value = ""; files = []; isExample = false; renderChips(); run(); src.focus(); });
-  $("btnReport").addEventListener("click", function () { if (last) copy(markdownReport(last.result, last.cur, last.tgt), "Report copied as Markdown. Paste it into a pull request or ticket."); });
-  $("btnFix").addEventListener("click", function () { $("fixWrap").classList.add("show"); buildFix(); $("fixWrap").scrollIntoView({ block: "nearest" }); });
-  $("btnCopyFix").addEventListener("click", function () { copy(fixText, "Fixed manifests copied.", $("fixOut")); });
-
-  var drop = $("drop");
-  ["dragenter", "dragover"].forEach(function (ev) { drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.add("over"); }); });
-  ["dragleave", "drop"].forEach(function (ev) { drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.remove("over"); }); });
-  drop.addEventListener("drop", function (e) { if (e.dataTransfer && e.dataTransfer.files) addFiles(e.dataTransfer.files); });
-
-  run();
-})();
-</script>
+<footer class="foot">
+  <nav aria-label="Upgrade notes"><a href="upgrade/1.33">Kubernetes 1.33</a><a href="upgrade/1.34">Kubernetes 1.34</a><a href="upgrade/1.35">Kubernetes 1.35</a><a href="upgrade/1.36">Kubernetes 1.36</a><a href="upgrade/1.37">Kubernetes 1.37</a><a href="upgrade/1.38">Kubernetes 1.38</a><a href="eks-extended-support">EKS extended support costs</a></nav>
+  <nav aria-label="More"><a href="https://github.com/20041540MichaelKelly/shipshape">Command line tool and GitHub Action</a><a href="terms">Terms</a><a href="privacy">Privacy</a><a href="mailto:support@shipshapek8s.com">support@shipshapek8s.com</a></nav>
+  <details>
+    <summary>What is checked, and what is not</summary>
+    <p>API removals from v1.16 to v1.38, following the Kubernetes Deprecated API Migration Guide. The most recent release to remove a core API was v1.32. Inside each resource: <code>gitRepo</code> volumes, in-tree volume types, IP and CIDR values that v1.36 rejects, Service <code>externalIPs</code>, seccomp and AppArmor annotations, Endpoints, ComponentStatus, and Ingress NGINX annotations and classes. Kustomization, kubeconfig and component config files are recognised and left out of the counts.</p>
+    <p>Not checked: custom resources from operators, alpha APIs, beta APIs that a cluster serves only when asked to, and objects already in a live cluster.</p>
+  </details>
+  <p>The checker is open source under the AGPL-3.0. Kubernetes is a trademark of The Linux Foundation. Shipshape is not affiliated with it, or with the add-ons it checks.</p>
+</footer>
 </body>
 </html>

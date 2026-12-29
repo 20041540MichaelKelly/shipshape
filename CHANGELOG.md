@@ -1,5 +1,28 @@
 # Changelog
 
+## Unreleased
+
+### Checks
+
+- Rules checked against **Kubernetes v1.38**, released on 16 December 2026.
+- **IP and CIDR values that v1.36 rejects** (KEP-4858): leading zeros, host
+  bits past the prefix, and IPv4-mapped IPv6, in NetworkPolicies, Services,
+  Endpoints, EndpointSlices and pod templates.
+- Volumes and names written inline, such as `- {name: src, gitRepo: {...}}`
+  and `metadata: {name: x}`, are now read.
+- Team licences are fetched from https://shipshapek8s.com.
+
+### Website
+
+- Checks add-ons: paste `helm list -A` and see which of 15 common add-ons have
+  to move, and which have no version for your target yet.
+- Shows what EKS extended support costs you, and which release ends it.
+- The Upgrade Pack, a one-time purchase: the upgrade as an ordered plan with
+  commands, the version each add-on moves to, and your manifests rewritten.
+- A page for each release from v1.33 to v1.38, and one on EKS extended support.
+- New design. Fonts and scripts come from the site itself, and the security
+  policy no longer allows inline scripts.
+
 ## v1.1.0
 
 ### Checks inside resources

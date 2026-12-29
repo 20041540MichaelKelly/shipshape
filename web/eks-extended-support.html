@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EKS extended support: what it costs, and how to stop paying it</title>
+<meta name="description" content="EKS charges $0.60 an hour instead of $0.10 once a release leaves standard support. See which releases pay it, until when, and what ends the charge.">
+<link rel="canonical" href="https://shipshapek8s.com/eks-extended-support">
+<meta property="og:title" content="EKS extended support: what it costs, and how to stop paying it">
+<meta property="og:description" content="EKS charges $0.60 an hour instead of $0.10 once a release leaves standard support. See which releases pay it, until when, and what ends the charge.">
+<meta property="og:image" content="https://shipshapek8s.com/card.png">
+<meta property="og:url" content="https://shipshapek8s.com/eks-extended-support">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#13243a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='4' fill='%2313243a'/%3E%3Cpath d='M0 21q4-4 8 0t8 0 8 0 8 0v7a4 4 0 0 1-4 4H4a4 4 0 0 1-4-4z' fill='%23a5321f'/%3E%3Cpath d='M8 11.5l5.2 5.2L24 6' fill='none' stroke='%23fff' stroke-width='3.4' stroke-linecap='square'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="./site.css">
+</head>
+<body class="plain">
+<!-- Written by scripts/pages.js. Edit that, not this file. -->
+<header class="bar">
+  <a class="brand" href="./"><svg width="28" height="28" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="4" fill="#13243a"/><path d="M0 21q4-4 8 0t8 0 8 0 8 0v7a4 4 0 0 1-4 4H4a4 4 0 0 1-4-4z" fill="#a5321f"/><path d="M8 11.5l5.2 5.2L24 6" fill="none" stroke="#fff" stroke-width="3.4" stroke-linecap="square"/></svg>Shipshape</a>
+  <nav aria-label="Site"><a href="./">Check your cluster</a></nav>
+</header>
+<main class="text">
+<h1>EKS extended support: what it costs, and how to stop paying it</h1>
+<p class="lede">An EKS cluster in extended support costs $0.60 an hour instead of $0.10. That is $365 more a month for each cluster. The charge ends as soon as the control plane reaches a release in standard support. Your nodes can follow later.</p>
+<p><a class="button" href="./?from=1.34&amp;to=1.35&amp;platform=eks">Check your cluster for v1.35</a></p>
+<p class="quiet">Free, and it runs in your browser. Your YAML is never uploaded.</p>
+
+<h2>Which releases pay it</h2>
+<p>As of 28 December 2026. <a href="https://docs.aws.amazon.com/eks/latest/userguide/kubernetes-versions.html">AWS dates</a>, <a href="https://aws.amazon.com/eks/pricing/">AWS prices</a>.</p>
+<div class="scroll"><table>
+<thead><tr><th scope="col">Release</th><th scope="col">Standard support</th><th scope="col">AWS upgrades it on</th><th scope="col">Extra each month</th></tr></thead>
+<tbody><tr><th scope="row">v1.32</th><td>Ended 23 March 2026</td><td>23 March 2027</td><td>$365</td></tr>
+<tr><th scope="row">v1.33</th><td>Ended 29 July 2026</td><td>29 July 2027</td><td>$365</td></tr>
+<tr><th scope="row">v1.34</th><td>Ended 2 December 2026</td><td>2 December 2027</td><td>$365</td></tr>
+<tr><th scope="row">v1.35</th><td>Until 27 March 2027</td><td>27 March 2028</td><td>Nothing yet</td></tr>
+<tr><th scope="row">v1.36</th><td>Until 2 August 2027</td><td>2 August 2028</td><td>Nothing yet</td></tr>
+<tr><th scope="row">v1.37</th><td>Until 1 December 2027</td><td>1 December 2028</td><td>Nothing yet</td></tr></tbody>
+</table></div>
+
+<h2>How to stop the charge</h2>
+<ol>
+<li><p>Find the clusters that pay it.</p><pre tabindex="0">aws eks list-clusters
+aws eks describe-cluster --name CLUSTER \
+  --query 'cluster.[version,upgradePolicy.supportType]'</pre></li>
+<li><p>Check what stops working on the way to v1.35. <a href="./upgrade/1.33">v1.32 to v1.33</a>, <a href="./upgrade/1.34">v1.33 to v1.34</a>, <a href="./upgrade/1.35">v1.34 to v1.35</a>.</p></li>
+<li><p>Upgrade the control plane, one minor version at a time. The charge ends when it reaches v1.35.</p><pre tabindex="0">aws eks update-cluster-version --name CLUSTER \
+  --kubernetes-version 1.35</pre></li>
+<li><p>Move the nodes afterwards. Kubernetes lets them run up to three minor versions behind the control plane. <a href="https://kubernetes.io/releases/version-skew-policy/">Source</a></p></li>
+</ol>
+
+<h2>How to never pay it again</h2>
+<p>Set the cluster's upgrade policy to <code>STANDARD</code>. AWS then upgrades the control plane when standard support ends instead of charging you. Only do this if an automatic upgrade is acceptable. <a href="https://docs.aws.amazon.com/eks/latest/userguide/kubernetes-versions.html">Source</a></p>
+<pre tabindex="0">aws eks update-cluster-config --name CLUSTER \
+  --upgrade-policy supportType=STANDARD</pre>
+
+<h2>Have the whole upgrade planned</h2>
+<p>The <a href="./#pack">Shipshape Upgrade Pack</a> costs €149 once, about what extended support adds to one cluster's bill in two weeks. It gives you every step in order with its command, the version each add-on moves to, and your manifests rewritten.</p>
+<p><a class="button" href="./?from=1.34&amp;to=1.35&amp;platform=eks">Check your cluster first, for free</a></p>
+</main>
+<footer class="foot">
+  <nav aria-label="Upgrade notes"><a href="./upgrade/1.33">Kubernetes 1.33</a><a href="./upgrade/1.34">Kubernetes 1.34</a><a href="./upgrade/1.35">Kubernetes 1.35</a><a href="./upgrade/1.36">Kubernetes 1.36</a><a href="./upgrade/1.37">Kubernetes 1.37</a><a href="./upgrade/1.38">Kubernetes 1.38</a><a href="./eks-extended-support">EKS extended support costs</a></nav>
+  <nav aria-label="More"><a href="./terms">Terms</a><a href="./privacy">Privacy</a><a href="mailto:support@shipshapek8s.com">support@shipshapek8s.com</a></nav>
+  <p>Kubernetes is a trademark of The Linux Foundation. Shipshape is not affiliated with it, with AWS, or with the add-ons listed here.</p>
+</footer>
+</body>
+</html>

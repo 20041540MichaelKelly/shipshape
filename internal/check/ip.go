@@ -11,7 +11,7 @@ import (
 // StrictIPCIDRValidation feature (KEP-4858) became the default. These
 // functions report the values it used to accept and now rejects; values that
 // were never valid are not reported. Mirrored by looseIP and looseCIDR in
-// web/index.html.
+// web/engine.js.
 
 var (
 	reQuad   = regexp.MustCompile(`^\d+\.\d+\.\d+\.\d+$`)

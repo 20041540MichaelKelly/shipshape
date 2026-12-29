@@ -14,14 +14,14 @@ import (
 // The website runs its own copy of the rules in JavaScript. This test keeps
 // the two in step, so a rule added to one cannot be forgotten in the other.
 func TestWebRulesMatchGo(t *testing.T) {
-	data, err := os.ReadFile("../../web/index.html")
+	data, err := os.ReadFile("../../web/engine.js")
 	if err != nil {
 		t.Fatal(err)
 	}
-	html := string(data)
+	js := string(data)
 	reR := regexp.MustCompile(`(?m)^\s*R\("([^"]+)", \[([^\]]*)\], (\d+), (null|"[^"]*"), (null|\d+)`)
 	var web []string
-	for _, m := range reR.FindAllStringSubmatch(html, -1) {
+	for _, m := range reR.FindAllStringSubmatch(js, -1) {
 		kinds := strings.ReplaceAll(strings.ReplaceAll(m[2], `"`, ""), " ", "")
 		repl := strings.Trim(m[4], `"`)
 		if repl == "null" {
@@ -41,9 +41,9 @@ func TestWebRulesMatchGo(t *testing.T) {
 		t.Errorf("web RULES and rules.go differ\nweb:\n%s\n\ngo:\n%s", strings.Join(web, "\n"), strings.Join(gor, "\n"))
 	}
 
-	m := regexp.MustCompile(`FIRST_COVERED = (\d+), VERIFIED_THROUGH = (\d+)`).FindStringSubmatch(html)
+	m := regexp.MustCompile(`FIRST_COVERED = (\d+), VERIFIED_THROUGH = (\d+)`).FindStringSubmatch(js)
 	if m == nil {
-		t.Fatal("FIRST_COVERED / VERIFIED_THROUGH not found in web/index.html")
+		t.Fatal("FIRST_COVERED / VERIFIED_THROUGH not found in web/engine.js")
 	}
 	if a, _ := strconv.Atoi(m[1]); a != FirstCovered {
 		t.Errorf("web FIRST_COVERED = %d, Go = %d", a, FirstCovered)
@@ -54,9 +54,9 @@ func TestWebRulesMatchGo(t *testing.T) {
 
 	// FIELD_RULES is strict JSON between two markers, so it can be compared
 	// field by field.
-	fm := regexp.MustCompile(`(?s)/\*field-rules\*/(.*?)/\*end-field-rules\*/`).FindStringSubmatch(html)
+	fm := regexp.MustCompile(`(?s)/\*field-rules\*/(.*?)/\*end-field-rules\*/`).FindStringSubmatch(js)
 	if fm == nil {
-		t.Fatal("FIELD_RULES markers not found in web/index.html")
+		t.Fatal("FIELD_RULES markers not found in web/engine.js")
 	}
 	var webFields []FieldRule
 	if err := json.Unmarshal([]byte(fm[1]), &webFields); err != nil {
@@ -64,9 +64,9 @@ func TestWebRulesMatchGo(t *testing.T) {
 	}
 	if !reflect.DeepEqual(webFields, FieldRules) {
 		want, _ := json.MarshalIndent(FieldRules, "", "  ")
-		t.Errorf("web FIELD_RULES and rules.go differ. Paste this between the markers in web/index.html:\n%s", want)
+		t.Errorf("web FIELD_RULES and rules.go differ. Paste this between the markers in web/engine.js:\n%s", want)
 	}
-	pm := regexp.MustCompile(`(?s)/\*pod-roots\*/(.*?)/\*end-pod-roots\*/`).FindStringSubmatch(html)
+	pm := regexp.MustCompile(`(?s)/\*pod-roots\*/(.*?)/\*end-pod-roots\*/`).FindStringSubmatch(js)
 	var webRoots map[string][2]string
 	if pm == nil || json.Unmarshal([]byte(pm[1]), &webRoots) != nil || !reflect.DeepEqual(webRoots, podRoots) {
 		want, _ := json.Marshal(podRoots)

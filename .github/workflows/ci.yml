@@ -21,8 +21,17 @@ jobs:
       - run: test -z "$(gofmt -l .)"
       - run: go vet ./...
       - run: go test -race ./...
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "22"
       - name: Test the in-browser engine on the website
-        run: node test/web-engine.js web/index.html
+        run: node test/web-engine.js
+      - name: Test the Upgrade Pack
+        run: node test/pack.js
+      - name: Test the checkout
+        run: node test/worker.mjs
+      - name: Check the generated pages are up to date
+        run: node scripts/pages.js --check
       - name: Check for known vulnerabilities in Go and its standard library
         run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
   action:
@@ -39,3 +48,14 @@ jobs:
           paths: testdata
       - name: The example must fail the gate
         run: test "${{ steps.scan.outcome }}" = "failure"
+  tables:
+    # Weekly: fails, so that GitHub sends an email, when an add-on or Kubernetes
+    # has a release the Upgrade Pack's tables do not know yet.
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+      - run: node scripts/releases.js
