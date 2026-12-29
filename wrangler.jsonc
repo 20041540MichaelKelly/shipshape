@@ -9,6 +9,9 @@
   // Checkout links and keys are set in the Cloudflare dashboard, not here.
   // keep_vars stops a deploy from clearing them.
   "keep_vars": true,
+  // Cloudflare builds a preview of every pull request. Checkout is closed there
+  // unless the preview gets settings of its own.
+  "previews": {},
   // Keep the lines the Worker writes, not the address of every request:
   // the address of a claim page unlocks a purchase.
   "observability": {
