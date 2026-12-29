@@ -1,0 +1,35 @@
+# Quotes inside inline values. Shared by the Go, engine and Upgrade Pack tests.
+apiVersion: policy/v1beta1
+kind: PodDisruptionBudget
+metadata: {name: talker, annotations: {note: "say \"hi\", then go", other: 'it''s, fine', plain: don't stop, after: here}}
+spec: {minAvailable: 1, selector: {matchLabels: {app: talker}}} # don't "remove, this
+---
+apiVersion: v1
+kind: Pod
+metadata: {name: "disk", labels: {app: disk}, annotations: {size: 5" wide, by: me}}
+spec:
+  containers: [{name: c, command: ["sh", "-c", "echo \"a, b\" }"], image: "example/x:1"}]
+  volumes: [{name: info, downwardAPI: {items: [{path: "a 5\" disk, old", fieldRef: {fieldPath: metadata.name}}]}}, {name: src, gitRepo: {repository: "https://example.com/tools.git"}}]
+---
+apiVersion: batch/v1beta1
+kind: CronJob
+metadata: {name: split, annotations: {
+  "a": "b # not a comment", # a comment with an odd " in it
+  c: 'it''s'}}
+spec: {schedule: "0 6 * * *", jobTemplate: {spec: {template: {spec: {restartPolicy: Never,
+  containers: [{name: c, image: "example/x:1", args: ["--say=\"}\""]}]}}}}}
+---
+apiVersion: v1
+kind: Service
+metadata: {
+  name: over-lines, # the name is not on the first line
+  labels: {app: web}
+}
+spec:
+  selector: {app: web}
+  ports: [{port: 80}]
+  externalIPs: [
+    "203.0.113.7", # office
+    010.0.0.5
+  ]
+  type: ClusterIP

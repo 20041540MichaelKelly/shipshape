@@ -28,15 +28,18 @@ const sessions = {
   [id("oldprice")]: session({ payment_link: { url: "https://buy.stripe.com/last-years-link" }, metadata: { shipshape_plan: "pack" } }),
   [id("elsewhere")]: session({ metadata: { shipshape_plan: "something else" } }),
   [id("old")]: session({ created: now - (PACK_DAYS + 1) * 86400 }),
+  [id("back")]: session({ metadata: { shipshape_plan: "pack" }, payment_intent: { latest_charge: { amount: 12177, amount_refunded: 12177, refunded: true } } }),
+  [id("part")]: session({ metadata: { shipshape_plan: "pack" }, payment_intent: { latest_charge: { amount: 12177, amount_refunded: 2000, refunded: false } } }),
   [id("team")]: session({ payment_link: { url: "https://buy.stripe.com/teamlink" }, subscription: "sub_live1" }),
   [id("ended")]: session({ payment_link: { url: "https://buy.stripe.com/teamlink" }, subscription: "sub_ended" })
 };
 const subs = { sub_live1: { status: "active", customer: "cus_1", metadata: {} }, sub_ended: { status: "canceled", customer: "cus_2", metadata: {} } };
-let down = false; const calls = [];
+let down = false, denied = /^$/; const calls = [];
 globalThis.fetch = async (url, init) => {
   const u = new URL(url); calls.push(u.pathname + u.search);
   assert.strictEqual(u.origin, "https://api.stripe.com"); assert.strictEqual(init.headers.Authorization, "Bearer rk_test_x");
   if (down) return new Response("{}", { status: 500 });
+  if (denied.test(u.search) && u.search) return Response.json({ error: { type: "invalid_request_error" } }, { status: 403 });
   const [, kind, key] = /^\/v1\/(checkout\/sessions|subscriptions)\/(.+)$/.exec(u.pathname), hit = (kind === "subscriptions" ? subs : sessions)[key];
   return hit ? Response.json(hit) : Response.json({ error: { code: "resource_missing" } }, { status: 404 });
 };
@@ -62,17 +65,32 @@ if (process.argv.includes("--serve")) {
   assert.strictEqual((await go("/buy/pack", { method: "POST" })).status, 405);
 
   // Claiming
-  const unlock = async res => { const m = /data-unlock="([^"]*)"/.exec(await res.text()); return m && JSON.parse(m[1].replace(/&quot;/g, '"')); };
+  const cookie = res => res.headers.get("Set-Cookie") || "";
+  const unlock = async res => { const m = /^ss-pack=([^;]+); Max-Age=(\d+); Path=\/; Secure; SameSite=Lax$/.exec(cookie(res)); return m && JSON.parse(decodeURIComponent(m[1])); };
   r = await go("/claim?session_id=" + id("pack"));
   assert.strictEqual(r.status, 200); assert.strictEqual(r.headers.get("Cache-Control"), "no-store"); assert.strictEqual(r.headers.get("Referrer-Policy"), "no-referrer");
   assert(r.headers.get("Content-Security-Policy").includes("script-src 'self'"));
   const html = await r.clone().text(); assert(!html.includes("buyer@example.com"), "the page shows no customer details");
   assert.deepStrictEqual(await unlock(r), { plan: "pack", exp: sessions[id("pack")].created + PACK_DAYS * 86400, ref: "SS-" + id("pack").slice(-8).toUpperCase() });
+  assert(html.includes(`data-ref="SS-${id("pack").slice(-8).toUpperCase()}"`)); assert(Math.abs(+/Max-Age=(\d+)/.exec(cookie(r))[1] - (PACK_DAYS * 86400 - 60)) < 5, "the cookie lasts as long as the purchase");
+  assert.strictEqual(decodeURIComponent(/body=([^"]+)"/.exec(html)[1]).split("\n").pop(), "https://shipshapek8s.com/claim?session_id=" + id("pack"));
   assert.strictEqual((await unlock(await go("/claim?session_id=" + id("free")))).plan, "pack");
   assert.strictEqual((await unlock(await go("/claim?session_id=" + id("oldprice")))).plan, "pack", "earlier purchases survive a new Payment Link");
-  for (const [name, status] of [["elsewhere", 404], ["slow", 202], ["open", 202], ["other", 404], ["nolink", 404], ["old", 410], ["ended", 402], ["missing", 404]]) {
+  assert(!html.includes("LINK.COM")); sessions[id("free")].managed_payments = { enabled: true };
+  assert((await (await go("/claim?session_id=" + id("free"))).text()).includes("your card statement will say LINK.COM"), "the buyer learns which name to look for");
+  for (const [name, status] of [["elsewhere", 404], ["slow", 202], ["open", 202], ["other", 404], ["nolink", 404], ["old", 410], ["back", 410], ["ended", 402], ["missing", 404]]) {
     r = await go("/claim?session_id=" + id(name)); assert.strictEqual(r.status, status, name); assert.strictEqual(await unlock(r), null, name + " must not unlock");
   }
+  // Refunds. The browser that was unlocked by this purchase is locked again, any other one is left alone.
+  assert.strictEqual((await unlock(await go("/claim?session_id=" + id("part")))).plan, "pack", "a partial refund keeps the purchase");
+  const back = "SS-" + id("back").slice(-8).toUpperCase(), with_ = c => go("/claim?session_id=" + id("back"), { headers: { Cookie: c } });
+  assert.strictEqual(cookie(await with_("ss-pack=" + encodeURIComponent(JSON.stringify({ plan: "pack", exp: 1, ref: back })))), "ss-pack=; Max-Age=0; Path=/; Secure; SameSite=Lax");
+  assert.strictEqual(cookie(await with_("ss-pack=" + encodeURIComponent(JSON.stringify({ plan: "pack", exp: 1, ref: "SS-ANOTHER1" })))), "");
+
+  // A key without permission for the extra details still opens purchases.
+  denied = /payment_intent/; assert.strictEqual((await unlock(await go("/claim?session_id=" + id("pack")))).plan, "pack");
+  denied = /expand/; assert.strictEqual((await unlock(await go("/claim?session_id=" + id("oldprice")))).plan, "pack"); denied = /^$/;
+
   const before = calls.length;
   for (const bad of ["", "?session_id=", "?session_id=cs_test_short", "?session_id=../subscriptions/sub_live1", "?session_id=" + id("pack") + "%2F..%2Fx", "?session_id=%3Cscript%3E"]) assert.strictEqual((await go("/claim" + bad)).status, 400, bad);
   assert.strictEqual(calls.length, before, "a malformed id never reaches Stripe");

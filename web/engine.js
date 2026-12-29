@@ -250,13 +250,44 @@ function resolveReplacement(rule, kind, tgt) {
   return last ? { av: last.av, since: last.since, chain: chain } : { av: null, since: null, chain: chain };
 }
 
+// The index after the quoted string that starts at i. Mirrors scan.go.
+function quoteEnd(s, i) {
+  var q = s.charAt(i);
+  for (i++; i < s.length; i++) {
+    if (q === '"' && s.charAt(i) === "\\") i++;
+    else if (s.charAt(i) === q) { if (q === "'" && s.charAt(i + 1) === q) i++; else return i + 1; }
+  }
+  return s.length + 1; // it never ends
+}
+// An inline mapping or list that starts with raw on line j and may go on over
+// the next ones: its text without comments, and the last line it uses.
+// Mirrors scan.go.
+function inlineValue(lines, j, end, raw) {
+  var text = "", first = null, depth = 0;
+  for (var k = j, s = raw; ; s = lines[++k]) {
+    var at = s.length, fresh = true; // fresh: a value may start here, so a quote is not a character as in don't
+    for (var i = 0; i < s.length; i++) {
+      var c = s.charAt(i);
+      if (fresh && (c === '"' || c === "'")) { i = quoteEnd(s, i) - 1; fresh = false; continue; }
+      if (c === "#" && (i === 0 || s.charAt(i - 1) === " ")) { at = i; break; }
+      if (c === "{" || c === "[") depth++;
+      else if (c === "}" || c === "]") depth--;
+      if (c !== " ") fresh = "{[,:".indexOf(c) !== -1;
+    }
+    text += (text ? " " : "") + s.slice(0, at).trim();
+    if (first === null) first = text;
+    if (depth <= 0) return { text: text, last: k };
+    if (k >= end) return { text: first, last: j }; // it never closes
+  }
+}
 function cleanValue(v) {
   v = v.trim();
   if (v.indexOf("{{") !== -1) return { templated: true, value: v };
   var q = v.charAt(0);
+  if (q === "{" || q === "[") return { value: inlineValue(null, 0, 0, v).text };
   if (q === '"' || q === "'") {
-    var end = v.indexOf(q, 1);
-    return { value: end > 0 ? v.slice(1, end) : v.slice(1) };
+    v = v.slice(1, quoteEnd(v, 0) - 1);
+    return { value: q === "'" ? v.replace(/''/g, "'") : v.replace(/\\(["\\])/g, "$1") };
   }
   var hash = v.search(/\s#/);
   if (hash !== -1) v = v.slice(0, hash);
@@ -287,10 +318,12 @@ function walkYaml(lines, start, end, indent) {
       var ip = top().path + "[]";
       stack.push({ col: li.lead, path: ip, item: true });
       if (!ANY_KEY.exec(text)) {
-        var iv = cleanValue(text).value, it = text.trim();
+        var iv = cleanValue(text).value, it = text.trim(), more = j;
         if (/^[|>][0-9+-]*(\s+#.*)?$/.test(it)) { iv = it.charAt(0); skip = li.lead; }
+        if (/^[{[]/.test(it)) { var inl = inlineValue(lines, j, end, it); iv = inl.text; more = inl.last; }
         out.push({ path: ip, value: iv, line: j + 1 });
         flowEntries(out, ip, iv, j + 1, 0);
+        j = more;
         continue;
       }
       out.push({ path: ip, value: "", line: j + 1 });
@@ -299,16 +332,17 @@ function walkYaml(lines, start, end, indent) {
     if (!km) continue;
     while (stack.length && top().col >= col) stack.pop();
     var p = joinPath(top().path, (km[1] || "") + (km[2] || "") + (km[3] || ""));
-    var raw = (km[4] || "").trim(), v = cleanValue(raw).value;
+    var raw = (km[4] || "").trim(), v = cleanValue(raw).value, last = j;
     if (/^[|>][0-9+-]*(\s+#.*)?$/.test(raw)) { v = raw.charAt(0); skip = col; }
+    if (/^[{[]/.test(raw)) { var inline = inlineValue(lines, j, end, raw); v = inline.text; last = inline.last; }
     out.push({ path: p, value: v, line: j + 1 });
     stack.push({ col: col, path: p, item: false });
     flowEntries(out, p, v, j + 1, 0);
+    j = last;
   }
   return out;
 }
-// Opens a one-line flow mapping or list such as {a: b, c: [{d: e}]}, a few
-// levels deep.
+// Opens a flow mapping or list such as {a: b, c: [{d: e}]}, a few levels deep.
 function flowEntries(out, path, v, line, depth) {
   if (depth > 6 || v.length < 2) return;
   var open = v.charAt(0), close = v.charAt(v.length - 1);
@@ -331,14 +365,14 @@ function flowEntries(out, path, v, line, depth) {
   });
 }
 function splitFlow(s) {
-  var parts = [], depth = 0, last = 0, quote = "";
+  var parts = [], depth = 0, last = 0, fresh = true; // fresh: a value may start here, so a quote is not just a character as in don't
   for (var i = 0; i < s.length; i++) {
     var c = s.charAt(i);
-    if (quote) { if (c === quote) quote = ""; }
-    else if (c === '"' || c === "'") quote = c;
-    else if (c === "{" || c === "[") depth++;
+    if (fresh && (c === '"' || c === "'")) { i = quoteEnd(s, i) - 1; fresh = false; continue; }
+    if (c === "{" || c === "[") depth++;
     else if (c === "}" || c === "]") depth--;
     else if (c === "," && depth === 0) { parts.push(s.slice(last, i)); last = i + 1; }
+    if (c !== " ") fresh = "{[,:".indexOf(c) !== -1;
   }
   parts.push(s.slice(last));
   return parts;
@@ -391,7 +425,7 @@ function parseYaml(text, file) {
       if (!li || li.content !== indent) continue;
       var km = /^["']?kind["']?\s*:\s*(.*)$/.exec(li.text);
       if (km && kind === null) { var kv = cleanValue(km[1]); kind = kv.value; kindTemplated = !!kv.templated; }
-      if (/^["']?metadata["']?\s*:/.test(li.text)) {
+      if (/^["']?metadata["']?\s*:\s*(?:[^\s{].*)?$/.test(li.text)) { // not an inline one
         var childIndent = -1;
         for (var k = j + 1; k <= end; k++) {
           var ci = lineInfo(lines[k]);

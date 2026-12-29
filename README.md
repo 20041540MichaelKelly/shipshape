@@ -235,27 +235,42 @@ that checkout is not open until the first two settings below exist, so nobody
 can pay for something that cannot be unlocked.
 
 1. **Stripe.** Create a product called Shipshape Upgrade Pack with a one-time
-   price of €149, and a Payment Link for it that redirects to
+   price of €99, and a Payment Link for it that redirects to
    `https://shipshapek8s.com/claim?session_id={CHECKOUT_SESSION_ID}` after
    payment. Give the link the metadata `shipshape_plan` = `pack`: that keeps
    earlier purchases working if you replace the link later, for example to change
-   the price. With [Managed Payments](https://docs.stripe.com/payments/managed-payments)
-   on, Stripe handles VAT, invoices and disputes.
+   the price. Turn on [Managed Payments](https://docs.stripe.com/payments/managed-payments)
+   first and create the link with it, because it cannot be added to a link later.
+   Stripe is then the seller and handles VAT, receipts and disputes. The product
+   needs the tax code `txcd_10103001`, software as a service for business use.
 2. **Cloudflare.** Workers, shipshape, Settings, Variables and Secrets:
 
    | Name | Type | Value |
    |---|---|---|
    | `PACK_CHECKOUT_URL` | Text | The Payment Link |
-   | `STRIPE_API_KEY` | Secret | A restricted key that can only read Checkout Sessions, Payment Links and Subscriptions |
+   | `STRIPE_API_KEY` | Secret | A key with custom permissions: Read for Checkout Sessions, Payment Links, PaymentIntents, and Charges and Refunds. Nothing else |
    | `SUPPORT_EMAIL` | Text | Optional, support@shipshapek8s.com if not set |
    | `TEAM_CHECKOUT_URL` | Text | Only for the Team plan: a Payment Link with a monthly price |
-   | `SHIPSHAPE_PRIVATE_KEY` | Secret | Only for the Team plan: from `go run ./cmd/shipshape-server keygen`. The public key goes into `internal/license/license.go` |
+   | `SHIPSHAPE_PRIVATE_KEY` | Secret | Only for the Team plan, whose Stripe key also has to read Subscriptions: from `go run ./cmd/shipshape-server keygen`. The public key goes into `internal/license/license.go` |
 
-3. **Test it.** Use a Stripe sandbox with its own link and key, pay with card
-   4242 4242 4242 4242, and check that the page you land on unlocks the site.
+3. **Test it.** Allow promotion codes on the link, make a code for 100% off that
+   works once, and buy with it. Stripe asks for no card and charges nothing, and
+   the page you land on has to unlock the site.
+4. **Before the first sale**, put your trading name and postal address in
+   `web/terms.html`. EU rules ask sellers for both.
+
+**A buyer lost their link.** Find the payment in Stripe and copy the id that
+starts with `cs_live_` from its `checkout.session.completed` event. Their link is
+`https://shipshapek8s.com/claim?session_id=` followed by that id.
+
+**Refunds.** Refund the payment in Stripe. The buyer's link then stops working.
+A partial refund changes nothing.
 
 Each click on a buy button is one line in the Worker's logs, with the button it
 came from and nothing about the visitor.
+
+GitHub checks once a day that the site is up and that purchases can be unlocked
+(`.github/workflows/watch.yml`), and sends an email when that fails.
 
 **Keep the tables fresh.** The Pack is only worth its price while its add-on
 tables are right. CI runs `node scripts/releases.js` every Monday and fails when

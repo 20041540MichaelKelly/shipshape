@@ -57,8 +57,8 @@ files.
 
 ## What the maintainer must protect
 
-- `STRIPE_API_KEY`: a restricted key with read access to Checkout Sessions,
-  Payment Links and Subscriptions, and nothing else. Keep it only in Cloudflare
+- `STRIPE_API_KEY`: a key with read access to Checkout Sessions, Payment Links,
+  PaymentIntents and Charges, for the Team plan Subscriptions, and nothing else. Keep it only in Cloudflare
   as a secret. To rotate, make a new one in Stripe, replace it, then delete the
   old one.
 - `SHIPSHAPE_PRIVATE_KEY`: anyone holding it can mint Team tokens and licences.

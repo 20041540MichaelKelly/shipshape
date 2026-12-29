@@ -56,7 +56,7 @@ ${body(up).trim()}
 <footer class="foot">
   <nav aria-label="Upgrade notes">${RELEASES.map(n => `<a href="${up}upgrade/1.${n}">Kubernetes 1.${n}</a>`).join("")}<a href="${up}eks-extended-support">EKS extended support costs</a></nav>
   <nav aria-label="More"><a href="${up}terms">Terms</a><a href="${up}privacy">Privacy</a><a href="mailto:support@shipshapek8s.com">support@shipshapek8s.com</a></nav>
-  <p>Kubernetes is a trademark of The Linux Foundation. Shipshape is not affiliated with it, with AWS, or with the add-ons listed here.</p>
+  <p>Kubernetes and K8s are registered trademarks of The Linux Foundation. Shipshape is not affiliated with it, with AWS, or with the add-ons listed here.</p>
 </footer>
 </body>
 </html>
@@ -147,7 +147,7 @@ aws eks describe-cluster --name CLUSTER \\
   --upgrade-policy supportType=STANDARD</pre>
 
 <h2>Have the whole upgrade planned</h2>
-<p>The <a href="${up}#pack">Shipshape Upgrade Pack</a> costs €149 once, about what extended support adds to one cluster's bill in two weeks. It gives you every step in order with its command, the version each add-on moves to, and your manifests rewritten.</p>
+<p>The <a href="${up}#pack">Shipshape Upgrade Pack</a> costs €99 once, about what extended support adds to one cluster's bill in nine days. It gives you every step in order with its command, the version each add-on moves to, and your manifests rewritten.</p>
 <p><a class="button" href="${up}?from=1.${paying[paying.length - 1]}&amp;to=1.${stop}&amp;platform=eks">Check your cluster first, for free</a></p>`
   });
 }

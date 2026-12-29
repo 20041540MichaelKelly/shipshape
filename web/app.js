@@ -8,7 +8,7 @@ var $ = function (id) { return document.getElementById(id); };
 var pack = ShipshapePack.create({ parseSource: parseSource, evaluate: evaluate, label: label, looseValue: looseValue }, SHIPSHAPE_DATA);
 var src = $("src"), helm = $("helm"), cur = $("cur"), tgt = $("tgt"), platform = $("platform"), clusters = $("clusters");
 var EXAMPLE = { src: src.value, helm: helm.value, cur: 34, tgt: 37, platform: "eks" };
-var files = [], isExample = true, tab = "plan", now = null, ticked = {};
+var files = [], isExample = true, tab = "plan", now = null, ticked = {}, whole = {};
 var plural = pack.plural, longDate = pack.longDate;
 
 function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
@@ -21,8 +21,12 @@ function recall(store, key) { try { return JSON.parse(window[store].getItem(key)
 function keep(store, key, value) { try { window[store].setItem(key, JSON.stringify(value)); return true; } catch (e) { return false; } }
 function forget(store, key) { try { window[store].removeItem(key); } catch (e) { /* nothing to forget */ } }
 
-// Written by claim.js after a purchase.
-function licence() { var l = recall("localStorage", "ss-pack"); return l && l.exp * 1000 > Date.now() ? l : null; }
+// The cookie that the page after paying sets (worker/index.mjs).
+function licence() {
+  var l = null;
+  try { l = JSON.parse(decodeURIComponent(/(?:^|; )ss-pack=([^;]+)/.exec(document.cookie)[1])); } catch (e) { /* not bought here */ }
+  return l && l.exp * 1000 > Date.now() ? l : null;
+}
 
 /* ---------- Reading and running ---------- */
 
@@ -42,6 +46,7 @@ function run() {
     result: evaluate(resources, c, t), whole: evaluate(resources, c, MAX_VER), addons: up ? pack.addonReport(found, c, t) : [],
     clusters: Math.min(999, Math.max(1, Math.floor(+clusters.value) || 1))
   };
+  whole = {};
   now.any = now.result.scanned > 0 || now.result.findings.length > 0 || found.length > 0;
   now.plan = up && now.any ? pack.plan(list, c, t, { platform: platform.value, today: today(), clusters: now.clusters }) : null;
   $("exTag").hidden = !isExample;
@@ -137,15 +142,20 @@ function drawScale() {
 
 /* ---------- Resources ---------- */
 
+// Thousands of results would freeze the page, so a long list starts short.
+function firstOf(list, key) { return whole[key] ? list : list.slice(0, 200); }
+function showAll(list, key) { return firstOf(list, key).length < list.length ? '<button type="button" class="plainbtn" data-all="' + key + '">Show all ' + list.length.toLocaleString("en-US") + "</button>" : ""; }
 function tone(f) { return f.status === "broken" || f.status === "blocker" ? "bad" : f.status === "warning" ? "warn" : "note"; }
 function drawFindings() {
   var r = now.result, list = $("findings");
-  list.innerHTML = r.findings.map(function (f) {
+  list.innerHTML = firstOf(r.findings, "findings").map(function (f) {
     var x = f.res, line = f.fieldLine || x.line;
     var swap = '<p class="swap' + (f.field ? "" : " api") + '"><del>' + esc(f.field || x.apiVersion) + "</del> " + (f.repl ? "<ins>" + esc(f.repl) + "</ins>" : "<span>no replacement API</span>") + "</p>";
     var text = [f.notes || (f.auto ? "Only the apiVersion changes." : ""), advice(f, now.cur)].filter(Boolean).join(" ");
     return '<li><span class="tag ' + tone(f) + '">' + esc(label(f)) + "</span><div><h3>" + esc(x.kind + (x.name ? "/" + x.name : "")) + "</h3>" + swap + "<p>" + esc(text) + '</p><p class="quiet"><code>' + esc(x.file + (line ? ":" + line : "")) + "</code>" + (x.namespace ? " in namespace " + esc(x.namespace) : "") + (x.nested ? ", inside another resource" : "") + "</p></div></li>";
   }).join("");
+  var more = showAll(r.findings, "findings");
+  if (more) list.insertAdjacentHTML("beforeend", "<li>" + more + "</li>");
   if (!r.findings.length) list.innerHTML = "<li><p>" + (r.scanned ? "Nothing in your manifests is removed, deprecated or rejected on the way to v1." + now.tgt + "." : "Paste your manifests to see which of them stop working.") + "</p></li>";
   var autos = r.findings.some(function (f) { return f.auto; });
   $("btnReport").disabled = !now.any;
@@ -168,7 +178,7 @@ function drawAddons() {
   $("addons").innerHTML = rows.map(function (a) {
     var tag = ADDON[a.status], with_ = a.status === "move" && a.moves[0].place === "after";
     return '<li><span class="tag ' + (with_ ? "warn" : tag[0]) + '">' + (with_ ? "Moves along" : tag[1]) + "</span><div><h3>" + esc(a.name + (a.version ? " " + a.version : "")) + "</h3><p>" + esc(a.text) + ' <a href="' + esc(a.src) + '">Source</a></p></div></li>';
-  }).join("") || "<li><p>" + (now.up ? "Paste the output of <code>helm list -A</code> above. Shipshape knows " + known.length + " add-ons: " + esc(names(known)) + "." : "Pick a newer release first.") + "</p></li>";
+  }).join("") || "<li><p>" + (now.up ? (helm.value.trim() ? "None of the Helm releases you pasted is an add-on that Shipshape knows. It knows " : "Paste the output of <code>helm list -A</code> above. Shipshape knows ") + known.length + " add-ons: " + esc(names(known)) + "." : "Pick a newer release first.") + "</p></li>";
   var moving = rows.filter(function (a) { return a.status === "move" || a.status === "none"; }).length;
   $("addonsNext").innerHTML = moving ? 'Which version each one moves to, and before which release, is in <a href="#pack">the Upgrade Pack</a>.' : "";
 }
@@ -240,7 +250,7 @@ function filesHtml(p) {
   var items = p.conversion.items, done = items.filter(function (i) { return i.status === "rewritten"; }), rest = items.filter(function (i) { return i.status !== "rewritten"; });
   if (!items.length) return "<p>Nothing in your manifests needs rewriting for v1." + p.tgt + ".</p>";
   var html = (done.length ? tools(p) : "") + '<h3 class="title">' + (done.length ? plural(done.length, "manifest") + " rewritten" : "Nothing here can be rewritten for you") + '</h3><p class="facts">Comments, order and quoting stay as they were. Only the lines that have to change do.</p>';
-  html += done.map(function (it, i) {
+  html += firstOf(done, "files").map(function (it, i) {
     var name = esc(it.res.kind + (it.res.name ? "/" + it.res.name : "")), where = '<p class="quiet"><code>' + esc(it.res.file + ":" + it.res.line) + "</code></p>";
     if (!now.open && i > 0) return '<div class="change"><h3>' + name + "</h3>" + where + "</div>";
     var before = it.before;
@@ -249,7 +259,7 @@ function filesHtml(p) {
       before = v.lines;
       return out;
     }).join("") + "</div>";
-  }).join("");
+  }).join("") + showAll(done, "files");
   if (rest.length) html += '<div class="change"><h3>Not rewritten</h3><ul>' + rest.map(function (it) { return "<li><b>" + esc(it.res.kind + (it.res.name ? "/" + it.res.name : "")) + "</b>: " + esc(it.why) + "</li>"; }).join("") + "</ul></div>";
   if (!now.open && done.length > 1) html += gate("The other " + (done.length === 2 ? "manifest is" : done.length - 1 + " are") + " ready too");
   else if (!now.open && done.length) html += gate("Your plan is ready: " + plural(p.steps, "step"));
@@ -364,9 +374,13 @@ window.addEventListener("beforeprint", function () { Array.prototype.forEach.cal
 // Going to checkout leaves the page, so what was pasted waits in this tab's
 // own storage and is removed again on the way back.
 document.addEventListener("click", function (e) {
+  var all = e.target.closest("[data-all]");
+  if (all) { whole[all.getAttribute("data-all")] = true; drawFindings(); drawPack(); return; }
   if (e.target.closest("[data-buy]") && !isExample) keep("sessionStorage", "ss-input", { src: src.value, helm: helm.value, files: files });
 });
-window.addEventListener("storage", function (e) { if (e.key === "ss-pack") run(); });
+// Someone who has just paid may come back to this tab, or to this page with the
+// back button, which does not load it again.
+["pageshow", "focus"].forEach(function (e) { window.addEventListener(e, function () { if (now && now.open !== (isExample || !!licence())) run(); }); });
 
 (function start() {
   var q = new URLSearchParams(location.search), minor = function (s) { var m = /^v?1\.(\d+)$/.exec(s || ""); return m && +m[1] >= 16 && +m[1] <= MAX_VER ? +m[1] : null; };

@@ -37,7 +37,7 @@ var (
 	reBlank      = regexp.MustCompile(`^\s*(#.*)?$`)
 	reDocSep     = regexp.MustCompile(`^(---|\.\.\.)(\s|$)`)
 	reKind       = regexp.MustCompile(`^["']?kind["']?\s*:\s*(.*)$`)
-	reMetadata   = regexp.MustCompile(`^["']?metadata["']?\s*:`)
+	reMetadata   = regexp.MustCompile(`^["']?metadata["']?\s*:\s*(?:[^\s{].*)?$`) // not an inline one
 	reName       = regexp.MustCompile(`^["']?name["']?\s*:\s*(.*)$`)
 	reNamespace  = regexp.MustCompile(`^["']?namespace["']?\s*:\s*(.*)$`)
 	reItems      = regexp.MustCompile(`^["']?items["']?\s*:`)
@@ -70,16 +70,86 @@ func stripControl(s string) string {
 	}, s)
 }
 
+// quoteEnd is the index after the quoted string that starts at i.
+func quoteEnd(s string, i int) int {
+	q := s[i]
+	for i++; i < len(s); i++ {
+		if q == '"' && s[i] == '\\' {
+			i++
+		} else if s[i] == q {
+			if q == '"' || i+1 == len(s) || s[i+1] != q {
+				return i + 1
+			}
+			i++
+		}
+	}
+	return len(s) + 1 // it never ends
+}
+
+var unescape = map[byte]*strings.Replacer{
+	'"':  strings.NewReplacer(`\"`, `"`, `\\`, `\`),
+	'\'': strings.NewReplacer(`''`, `'`),
+}
+
+// inlineValue reads an inline mapping or list that starts with raw on line j
+// and may go on over the next ones. It returns its text without comments and
+// the last line it uses.
+func inlineValue(lines []string, j, end int, raw string) (string, int) {
+	var text, first string
+	depth := 0
+	for k, s := j, raw; ; s = strings.TrimSpace(stripControl(lines[k])) {
+		at := len(s)
+		fresh := true // a value may start here, so a quote is not a character as in don't
+		for i := 0; i < len(s); i++ {
+			c := s[i]
+			if fresh && (c == '"' || c == '\'') {
+				i = quoteEnd(s, i) - 1
+				fresh = false
+				continue
+			}
+			if c == '#' && (i == 0 || s[i-1] == ' ') {
+				at = i
+				break
+			}
+			switch c {
+			case '{', '[':
+				depth++
+			case '}', ']':
+				depth--
+			}
+			if c != ' ' {
+				fresh = strings.IndexByte("{[,:", c) >= 0
+			}
+		}
+		if text != "" {
+			text += " "
+		}
+		text += strings.TrimSpace(s[:at])
+		if k == j {
+			first = text
+		}
+		if depth <= 0 {
+			return text, k
+		}
+		if k++; k > end {
+			return first, j // it never closes
+		}
+	}
+}
+
+func isInline(v string) bool { return v != "" && (v[0] == '{' || v[0] == '[') }
+
 func cleanValue(v string) (value string, templated bool) {
 	v = strings.TrimSpace(stripControl(v))
 	if strings.Contains(v, "{{") {
 		return v, true
 	}
+	if isInline(v) {
+		v, _ = inlineValue(nil, 0, 0, v)
+		return v, false
+	}
 	if v != "" && (v[0] == '"' || v[0] == '\'') {
-		if end := strings.IndexByte(v[1:], v[0]); end >= 0 {
-			return v[1 : end+1], false
-		}
-		return v[1:], false
+		return unescape[v[0]].Replace(v[1 : quoteEnd(v, 0)-1]), false
 	}
 	if loc := reComment.FindStringIndex(v); loc != nil {
 		v = v[:loc[0]]
@@ -278,11 +348,16 @@ func walkYAML(lines []string, start, end, indent int) []Entry {
 			stack = append(stack, frame{col: li.lead, path: p, item: true})
 			if reAnyKey.FindStringSubmatch(text) == nil {
 				v, _ := cleanValue(text)
-				if raw := strings.TrimSpace(text); reBlockScal.MatchString(raw) {
+				last, raw := j, strings.TrimSpace(stripControl(text))
+				if reBlockScal.MatchString(raw) {
 					v, skip = raw[:1], li.lead
+				}
+				if isInline(raw) {
+					v, last = inlineValue(lines, j, end, raw)
 				}
 				out = append(out, Entry{Path: p, Value: v, Line: j + 1})
 				out = flowEntries(out, p, v, j+1, 0)
+				j = last
 				continue
 			}
 			out = append(out, Entry{Path: p, Line: j + 1})
@@ -296,20 +371,24 @@ func walkYAML(lines []string, start, end, indent int) []Entry {
 		}
 		key := stripControl(km[1] + km[2] + km[3])
 		p := joinPath(top().path, key)
-		raw := strings.TrimSpace(km[4])
+		raw, last := strings.TrimSpace(stripControl(km[4])), j
 		v, _ := cleanValue(raw)
 		if reBlockScal.MatchString(raw) {
 			v, skip = raw[:1], col
 		}
+		if isInline(raw) {
+			v, last = inlineValue(lines, j, end, raw)
+		}
 		out = append(out, Entry{Path: p, Value: v, Line: j + 1})
 		stack = append(stack, frame{col: col, path: p})
 		out = flowEntries(out, p, v, j+1, 0)
+		j = last
 	}
 	return out
 }
 
-// flowEntries opens a flow mapping or list such as {a: b, c: [{d: e}]}
-// written on one line, a few levels deep.
+// flowEntries opens a flow mapping or list such as {a: b, c: [{d: e}]}, a few
+// levels deep.
 func flowEntries(out []Entry, path, v string, line, depth int) []Entry {
 	if depth > 6 || len(v) < 2 {
 		return out
@@ -345,16 +424,12 @@ func flowEntries(out []Entry, path, v string, line, depth int) []Entry {
 func splitFlow(s string) []string {
 	var parts []string
 	depth, last := 0, 0
-	var quote byte
+	fresh := true // a value may start here, so a quote is not just a character as in don't
 	for i := 0; i < len(s); i++ {
 		c := s[i]
 		switch {
-		case quote != 0:
-			if c == quote {
-				quote = 0
-			}
-		case c == '"' || c == '\'':
-			quote = c
+		case fresh && (c == '"' || c == '\''):
+			i = quoteEnd(s, i) - 1
 		case c == '{' || c == '[':
 			depth++
 		case c == '}' || c == ']':
@@ -362,6 +437,9 @@ func splitFlow(s string) []string {
 		case c == ',' && depth == 0:
 			parts = append(parts, s[last:i])
 			last = i + 1
+		}
+		if c != ' ' {
+			fresh = strings.IndexByte("{[,:", c) >= 0
 		}
 	}
 	return append(parts, s[last:])

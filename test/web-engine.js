@@ -100,6 +100,19 @@ JSON.parse(fs.readFileSync(path.join(__dirname, "addresses.json"), "utf8")).forE
   assert.strictEqual(E.looseValue("ip", c.value), c.ip, "ip " + c.value);
   assert.strictEqual(E.looseValue("cidr", c.value), c.cidr, "cidr " + c.value);
 });
+// Quotes inside inline values. The same file and list are in fields_test.go.
+const quotes = E.parseSource(fs.readFileSync(path.join(__dirname, "quotes.yaml"), "utf8"), "quotes.yaml"), entry = {};
+quotes.forEach(r => r.entries.forEach(e => { entry[r.name + " " + e.path] = e.value; }));
+for (const [k, want] of Object.entries({
+  "talker metadata.annotations.note": 'say "hi", then go', "talker metadata.annotations.other": "it's, fine",
+  "talker metadata.annotations.plain": "don't stop", "talker metadata.annotations.after": "here",
+  "disk metadata.annotations.size": '5" wide', "disk metadata.annotations.by": "me",
+  "split metadata.annotations.a": "b # not a comment", "split metadata.annotations.c": "it's",
+  "over-lines metadata.labels.app": "web", "over-lines spec.type": "ClusterIP",
+  "disk spec.containers[].command[]": 'echo "a, b" }', "disk spec.volumes[].downwardAPI.items[].path": 'a 5" disk, old' })) assert.strictEqual(entry[k], want, k);
+const quoted = summarize(E.evaluate(quotes, 28, 36));
+assert(quoted.includes("Pod/disk field/volume-gitrepo Breaks at v1.36 @12") && quoted.includes("Service/over-lines field/strict-ip Breaks at v1.36 @31"), quoted.join("\n"));
+
 // Values that newer API servers refuse. The same file and list are in fields_test.go.
 const stricterSrc = fs.readFileSync(path.join(__dirname, "stricter.yaml"), "utf8");
 assert.deepStrictEqual(summarize(E.evaluate(E.parseSource(stricterSrc, "stricter.yaml"), 28, 34)), [

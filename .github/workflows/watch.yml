@@ -1,0 +1,30 @@
+name: Watch the site
+# A failed run makes GitHub send an email. It stops by itself when the
+# repository has had no commits for 60 days; GitHub says so by email too.
+on:
+  schedule:
+    - cron: "41 7 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    steps:
+      - name: The site is up, and what is sold can be unlocked
+        run: |
+          site=https://shipshapek8s.com
+          status() { curl -s -o /dev/null -w '%{http_code}' --retry 3 --retry-all-errors --max-time 20 "$1"; }
+          home=$(status "$site/") buy=$(status "$site/buy/pack?from=watch")
+          echo "home $home, buy $buy"
+          test "$home" = 200
+          # 302: checkout is open. The page after paying then answers 404 to an
+          # order that does not exist, and 503 when it cannot ask Stripe.
+          if test "$buy" = 302; then
+            claim=$(status "$site/claim?session_id=cs_live_thisorderdoesnotexist")
+            echo "claim $claim"
+            test "$claim" = 404
+          else
+            test "$buy" = 503 # not open yet
+          fi

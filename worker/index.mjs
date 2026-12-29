@@ -3,6 +3,7 @@
 //
 //   GET  /buy/pack, /buy/team      sends the buyer to Stripe
 //   GET  /claim?session_id=cs_...  checks the payment and unlocks the browser
+//                                  with a cookie, which the checker page reads
 //   POST /v1/license               swaps a Team token for a 24-hour licence
 //
 // It stores nothing. Stripe is the only record of who paid, so there are no
@@ -12,8 +13,9 @@
 // Settings (Cloudflare dashboard, Workers, shipshape, Settings, Variables):
 //   PACK_CHECKOUT_URL      Stripe Payment Link for the Upgrade Pack
 //   TEAM_CHECKOUT_URL      Stripe Payment Link for the Team plan, optional
-//   STRIPE_API_KEY         secret: a restricted key that can only read
-//                          Checkout Sessions, Payment Links and Subscriptions
+//   STRIPE_API_KEY         secret: a key that can only read Checkout Sessions,
+//                          Payment Links, PaymentIntents and Charges, and for
+//                          the Team plan Subscriptions
 //   SHIPSHAPE_PRIVATE_KEY  secret, Team plan only: from shipshape keygen
 //   SUPPORT_EMAIL          shown when something needs a person
 
@@ -27,7 +29,7 @@ export default {
     const url = new URL(request.url), path = url.pathname.replace(/\/+$/, "") || "/";
     try {
       if (path === "/buy/pack" || path === "/buy/team") return get(request) || buy(url, env, path.slice(5));
-      if (path === "/claim") return get(request) || await claim(url, env);
+      if (path === "/claim") return get(request) || await claim(url, env, request.headers.get("Cookie") || "");
       if (path === "/v1/license") return await licence(request, env);
     } catch (e) {
       console.log(JSON.stringify({ event: "error", path, message: String(e && e.message) }));
@@ -62,11 +64,11 @@ function checkout(env, plan) {
 
 /* After paying */
 
-async function claim(url, env) {
+async function claim(url, env, cookies) {
   const id = url.searchParams.get("session_id") || "";
   if (!/^cs_(live|test)_[A-Za-z0-9]{10,250}$/.test(id)) return page(env, 400, "This link is not complete", `<p>Use the whole link from the page you saw after paying. It contains <code>session_id=cs_</code> and a long code.</p>${help(env)}`);
   if (!env.STRIPE_API_KEY) return unavailable(env);
-  const { status, body: s } = await stripe(env, `checkout/sessions/${id}?expand[]=payment_link`);
+  const { status, body: s } = await purchase(env, id);
   if (status === 404) return page(env, 404, "We cannot find this purchase", `<p>Check that you copied the whole link.</p>${help(env)}`);
   if (status !== 200) return unavailable(env);
 
@@ -77,13 +79,20 @@ async function claim(url, env) {
   }
 
   const now = Math.floor(Date.now() / 1000), here = `${url.origin}/claim?session_id=${id}`, ref = "SS-" + id.slice(-8).toUpperCase();
+  // A refund does not change the Checkout Session, only the charge behind it.
+  if (((s.payment_intent || {}).latest_charge || {}).refunded) {
+    return page(env, 410, "This purchase was refunded", `<p>So this link no longer opens the Upgrade Pack. The free checker is still there for you.</p><p><a class="button" href="/">Open the checker</a></p>${help(env)}`, { lock: cookies.includes(ref) });
+  }
+  // Buyers who do not know the name on their statement ask their bank for the money back.
+  const seller = (s.managed_payments || {}).enabled ? `<p class="quiet">Your receipt comes from Link, which is part of Stripe, and your card statement will say LINK.COM.</p>` : "";
   if (plan === "pack") {
     const exp = s.created + PACK_DAYS * DAY;
     if (exp <= now) return page(env, 410, "This Upgrade Pack has ended", `<p>It ran for 12 months, until ${longDate(exp)}.</p><p><a class="button" href="/buy/pack?from=renew">Buy another 12 months</a></p>${help(env)}`);
     return page(env, 200, "Your Upgrade Pack is open", `
 <p>This browser is unlocked until <b>${longDate(exp)}</b>. Add your manifests and the plan and the rewritten files are ready.</p>
 <p><a class="button" href="/#pack">Open the checker</a></p>
-${keep(here, "It works for everyone at your company who is working on the upgrade.")}`, { unlock: { plan, exp, ref } });
+${keep(here, "It works for everyone at your company who is working on the upgrade.")}
+${seller}`, { unlock: { plan, exp, ref } });
   }
 
   // Team: the subscription has to be live now, not only when it was bought.
@@ -109,11 +118,24 @@ steps:
       team-token: \${{ secrets.SHIPSHAPE_TOKEN }}</pre>
 <p>The Upgrade Pack is included. This browser is unlocked for the next month; open this link again to renew it.</p>
 <p><a class="button" href="/#pack">Open the checker</a></p>
-${keep(here, "It shows your token, so keep it private.")}`, { unlock: { plan, exp: now + TEAM_BROWSER_DAYS * DAY, ref } });
+${keep(here, "It shows your token, so keep it private.")}
+${seller}`, { unlock: { plan, exp: now + TEAM_BROWSER_DAYS * DAY, ref } });
 }
 function keep(link, note) {
   return `<h2>Keep this link</h2><p>Open it on any other computer to unlock that one too. ${note}</p>
-<div class="copy"><code id="link">${link}</code><button type="button" data-copy="link">Copy link</button></div>`;
+<div class="copy"><code id="link">${link}</code><button type="button" data-copy="link">Copy link</button></div>
+<p><a href="mailto:?subject=${encodeURIComponent("Shipshape: our unlock link")}&amp;body=${encodeURIComponent("Open this on any computer to unlock Shipshape there:\n\n" + link)}">Email it to yourself</a></p>`;
+}
+// Reads a purchase, with the payment behind it to see whether it was refunded.
+// A key that may not read all of that still has to open what people paid for,
+// so then this asks for less.
+async function purchase(env, id) {
+  let r;
+  for (const more of ["?expand[]=payment_link&expand[]=payment_intent.latest_charge", "?expand[]=payment_link", ""]) {
+    r = await stripe(env, `checkout/sessions/${id}${more}`);
+    if (r.status !== 400 && r.status !== 403) break;
+  }
+  return r;
 }
 // The Stripe account may sell other things, so a purchase has to say that it is
 // for Shipshape. The Payment Link's metadata does that, and keeps earlier
@@ -201,8 +223,12 @@ function help(env) { return `<p class="quiet">Stuck? Email ${support(env)}. If y
 function unavailable(env) { return page(env, 503, "We cannot check your purchase right now", `<p>Your payment is safe with Stripe. Open this link again in a few minutes.</p>${help(env)}`); }
 
 // Every page here has the same look as the site and the same strict policy.
-function page(env, status, title, body, { unlock, refresh } = {}) {
-  const data = unlock ? ` data-unlock="${esc(JSON.stringify(unlock))}"` : "";
+// The unlock is a cookie from the server because Safari clears what scripts
+// store after a week without a visit. The checker page has to read it, so it
+// is not HttpOnly. It holds nothing secret and nothing about the buyer.
+function page(env, status, title, body, { unlock, lock, refresh } = {}) {
+  const data = unlock ? ` data-ref="${esc(unlock.ref)}"` : "", cookie = {};
+  if (unlock || lock) cookie["Set-Cookie"] = `ss-pack=${unlock ? encodeURIComponent(JSON.stringify(unlock)) : ""}; Max-Age=${unlock ? unlock.exp - Math.floor(Date.now() / 1000) : 0}; Path=/; Secure; SameSite=Lax`;
   return new Response(`<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -223,7 +249,7 @@ ${body}
 </body>
 </html>
 `, { status, headers: {
-    "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "Referrer-Policy": "no-referrer",
+    ...cookie, "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "Referrer-Policy": "no-referrer",
     "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'",
     "X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY", "Strict-Transport-Security": "max-age=31536000"
   } });

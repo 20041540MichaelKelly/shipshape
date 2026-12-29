@@ -194,7 +194,7 @@ metrics-server      kube-system   3         2026-01-02 09:09:09.09 +0000 UTC    
       <p id="packLede"></p>
     </div>
     <div class="ask" id="ask">
-      <a class="button" href="buy/pack?from=pack" data-buy>Buy the Upgrade Pack, €149</a>
+      <a class="button" href="buy/pack?from=pack" data-buy>Buy the Upgrade Pack, €99</a>
       <p class="quiet">One payment, plus VAT. Every cluster of one company, for 12 months.</p>
     </div>
   </div>
@@ -209,10 +209,10 @@ metrics-server      kube-system   3         2026-01-02 09:09:09.09 +0000 UTC    
 
 <div class="wrap lower">
   <section class="compare" id="pricing" aria-labelledby="pricingTitle">
-    <h2 id="pricingTitle">Free to check, €149 to have it planned</h2>
+    <h2 id="pricingTitle">Free to check, €99 to have it planned</h2>
     <div class="scroll">
     <table>
-      <thead><tr><td></td><th scope="col">Free <small>No account</small></th><th scope="col">Upgrade Pack <small>€149 once, plus VAT</small></th></tr></thead>
+      <thead><tr><td></td><th scope="col">Free <small>No account</small></th><th scope="col">Upgrade Pack <small>€99 once, plus VAT</small></th></tr></thead>
       <tbody>
         <tr><th scope="row">Which of your resources stop working, up to v1.38</th><td>Yes</td><td>Yes</td></tr>
         <tr><th scope="row">Which add-ons have to move, and which have nowhere to go yet</th><td>Yes</td><td>Yes</td></tr>
@@ -225,7 +225,7 @@ metrics-server      kube-system   3         2026-01-02 09:09:09.09 +0000 UTC    
       </tbody>
     </table>
     </div>
-    <p id="buyRow"><a class="button" href="buy/pack?from=pricing" data-buy>Buy the Upgrade Pack, €149</a></p>
+    <p id="buyRow"><a class="button" href="buy/pack?from=pricing" data-buy>Buy the Upgrade Pack, €99</a></p>
     <p class="quiet">No subscription and nothing renews. Full refund within 14 days if it does not help.</p>
     <p class="quiet">Want the free report as a comment on every pull request? That is Shipshape Team, planned at €49 a month. <a href="mailto:support@shipshapek8s.com?subject=Shipshape%20Team">Email us</a> if you would use it, and you will hear first.</p>
   </section>
@@ -237,13 +237,13 @@ metrics-server      kube-system   3         2026-01-02 09:09:09.09 +0000 UTC    
     <details><summary>What should I paste?</summary>
       <p>The manifests you deploy: plain files, or the output of <code>helm template</code> or <code>kustomize build</code>. Avoid <code>kubectl get -o yaml</code>. A cluster reports objects in its preferred API version, not the one you wrote, so old versions can be missed. <code>helm list -A</code> adds your add-ons.</p></details>
     <details><summary>How do I know the rewritten manifests are right?</summary>
-      <p>You see every change as a diff, and nothing is applied for you. The rewriter's own test manifests were accepted by a real v1.38 API server and compared with Kubernetes' own converter. When a change needs your judgement, Shipshape says so and leaves the resource alone. Run <code>kubectl apply --dry-run=server</code> before you merge.</p></details>
+      <p>You see every change as a diff, and nothing is applied for you. It was run over 7,071 files from 19 public projects, Argo CD, Cilium and Istio among them. It rewrote 492 manifests and a real v1.38 API server accepted 455. The other 37 were refused for reasons the rewrite had nothing to do with, such as placeholders nobody had filled in. When a change needs your judgement, Shipshape says so and leaves the resource alone. Run <code>kubectl apply --dry-run=server</code> before you merge.</p></details>
     <details><summary>Where does the add-on data come from?</summary>
       <p>From each project's own compatibility page, last checked on <span id="checked"></span>. Each add-on links to its page, and so do the steps that rest on someone else's documentation.</p></details>
     <details><summary>Does it touch my cluster?</summary>
       <p>No. It never asks for access or credentials. You run the commands, in your own change window.</p></details>
     <details><summary>Will I get a receipt with VAT on it?</summary>
-      <p>Stripe takes the payment, adds VAT where it applies and emails you the receipt. If your finance team needs anything else on it, email <a href="mailto:support@shipshapek8s.com">support@shipshapek8s.com</a>.</p></details>
+      <p>Yes. Stripe takes the payment, adds VAT where it applies and emails you the receipt. Tick "I'm purchasing as a business" at checkout to put your company and its VAT number on it. If your finance team needs anything else on it, email <a href="mailto:support@shipshapek8s.com">support@shipshapek8s.com</a>.</p></details>
     <details><summary>I bought the Pack. How do I open it on another computer?</summary>
       <p>Open the link you were given after paying. If you no longer have it, email <a href="mailto:support@shipshapek8s.com">support@shipshapek8s.com</a> with your receipt.</p></details>
   </section>
@@ -258,7 +258,7 @@ metrics-server      kube-system   3         2026-01-02 09:09:09.09 +0000 UTC    
     <p>API removals from v1.16 to v1.38, following the Kubernetes Deprecated API Migration Guide. The most recent release to remove a core API was v1.32. Inside each resource: time zones in CronJob schedules, autoscaler targets without an API group, placeholder certificates in custom resource definitions, <code>gitRepo</code> volumes, in-tree volume types, IP and CIDR values that v1.36 rejects, Service <code>externalIPs</code>, seccomp and AppArmor annotations, Endpoints, ComponentStatus, and Ingress NGINX annotations and classes. Kustomization, kubeconfig and component config files are recognised and left out of the counts.</p>
     <p>Not checked: custom resources from operators, alpha APIs, beta APIs that a cluster serves only when asked to, and objects already in a live cluster.</p>
   </details>
-  <p>The checker is open source under the AGPL-3.0. Kubernetes is a trademark of The Linux Foundation. Shipshape is not affiliated with it, or with the add-ons it checks.</p>
+  <p>The checker is open source under the AGPL-3.0. Kubernetes and K8s are registered trademarks of The Linux Foundation. Shipshape is not affiliated with it, or with the add-ons it checks.</p>
 </footer>
 </body>
 </html>
