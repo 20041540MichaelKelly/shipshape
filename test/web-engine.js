@@ -100,6 +100,16 @@ JSON.parse(fs.readFileSync(path.join(__dirname, "addresses.json"), "utf8")).forE
   assert.strictEqual(E.looseValue("ip", c.value), c.ip, "ip " + c.value);
   assert.strictEqual(E.looseValue("cidr", c.value), c.cidr, "cidr " + c.value);
 });
+// Values that newer API servers refuse. The same file and list are in fields_test.go.
+const stricterSrc = fs.readFileSync(path.join(__dirname, "stricter.yaml"), "utf8");
+assert.deepStrictEqual(summarize(E.evaluate(E.parseSource(stricterSrc, "stricter.yaml"), 28, 34)), [
+  "CronJob/report field/cron-timezone Breaks at v1.29 @8",
+  "CustomResourceDefinition/things.example.com field/crd-cabundle Breaks at v1.31 @62",
+  "HorizontalPodAutoscaler/inline field/hpa-target-group Breaks at v1.34 @25",
+  "HorizontalPodAutoscaler/rollout field/hpa-target-group Breaks at v1.34 @32",
+  "HorizontalPodAutoscaler/web field/hpa-target-group Breaks at v1.34 @17"]);
+assert.strictEqual(E.evaluate(E.parseSource(stricterSrc, "stricter.yaml"), 24, 28).breaking, 0);
+
 const strictSrc = fs.readFileSync(path.join(__dirname, "strict-ip.yaml"), "utf8");
 assert.deepStrictEqual(summarize(E.evaluate(E.parseSource(strictSrc, "strict-ip.yaml"), 35, 36)), [
   "Endpoints/legacy deprecated-api/v1/Endpoints Deprecated since v1.33 @52",

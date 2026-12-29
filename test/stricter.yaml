@@ -1,0 +1,65 @@
+# Objects that older API servers take and newer ones refuse to create, although
+# nothing in them is a removed API. Checked against real v1.24, v1.34 and v1.38
+# API servers. Shared by the Go and the browser tests.
+apiVersion: batch/v1
+kind: CronJob
+metadata: {name: report}
+spec:
+  schedule: CRON_TZ=Europe/Dublin */5 6 * * 1-5  # weekdays
+  jobTemplate: {spec: {template: {spec: {restartPolicy: Never, containers: [{name: a, image: b}]}}}}
+---
+apiVersion: autoscaling/v1
+kind: HorizontalPodAutoscaler
+metadata:
+  name: web
+spec:
+  scaleTargetRef:
+    kind: Deployment # the shop
+    name: web
+  maxReplicas: 3
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata: {name: inline}
+spec:
+  scaleTargetRef: {apiVersion: v1, kind: StatefulSet, name: web}
+  maxReplicas: 3
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata: {name: rollout}
+spec:
+  scaleTargetRef: {kind: Rollout, name: web}
+  maxReplicas: 3
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata: {name: fine-rc}
+spec:
+  scaleTargetRef: {kind: ReplicationController, name: web}
+  maxReplicas: 3
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata: {name: fine}
+spec:
+  scaleTargetRef: {apiVersion: argoproj.io/v1alpha1, kind: Rollout, name: web}
+  maxReplicas: 3
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata: {name: things.example.com}
+spec:
+  group: example.com
+  names: {kind: Thing, plural: things}
+  scope: Namespaced
+  conversion:
+    strategy: Webhook
+    webhook:
+      conversionReviewVersions: [v1]
+      clientConfig:
+        # this is "\n" used as a placeholder, otherwise it will be rejected by the apiserver
+        caBundle: Cg==
+        service: {name: s, namespace: default}
+  versions:
+    - {name: v1, served: true, storage: true, schema: {openAPIV3Schema: {type: object}}}

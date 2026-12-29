@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Kubernetes 1.34 upgrade: what breaks, and which add-on versions run on it</title>
-<meta name="description" content="v1.34 takes nothing away, but it is a poor place to stop. Its last patch came out in October 2026, and on Amazon EKS it already costs extra. Pass through it on the way to v1.35.">
+<meta name="description" content="v1.34 removes no API version, but it refuses to create an autoscaler that does not say which API group its target is in. It is also a poor place to stop: its last patch came out in October 2026, and on Amazon EKS it already costs extra. Pass through it on the way to v1.35.">
 <link rel="canonical" href="https://shipshapek8s.com/upgrade/1.34">
 <meta property="og:title" content="Kubernetes 1.34 upgrade: what breaks, and which add-on versions run on it">
-<meta property="og:description" content="v1.34 takes nothing away, but it is a poor place to stop. Its last patch came out in October 2026, and on Amazon EKS it already costs extra. Pass through it on the way to v1.35.">
+<meta property="og:description" content="v1.34 removes no API version, but it refuses to create an autoscaler that does not say which API group its target is in. It is also a poor place to stop: its last patch came out in October 2026, and on Amazon EKS it already costs extra. Pass through it on the way to v1.35.">
 <meta property="og:image" content="https://shipshapek8s.com/card.png">
 <meta property="og:url" content="https://shipshapek8s.com/upgrade/1.34">
 <meta name="twitter:card" content="summary_large_image">
@@ -23,12 +23,12 @@
 </header>
 <main class="text">
 <h1>Upgrading to Kubernetes 1.34</h1>
-<p class="lede">v1.34 takes nothing away, but it is a poor place to stop. Its last patch came out in October 2026, and on Amazon EKS it already costs extra. Pass through it on the way to v1.35.</p>
+<p class="lede">v1.34 removes no API version, but it refuses to create an autoscaler that does not say which API group its target is in. It is also a poor place to stop: its last patch came out in October 2026, and on Amazon EKS it already costs extra. Pass through it on the way to v1.35.</p>
 <p><a class="button" href="../?from=1.33&amp;to=1.34">Check your cluster for this upgrade</a></p>
 <p class="quiet">Free, and it runs in your browser. Your YAML is never uploaded.</p>
 
 <h2>What stops working in your manifests</h2>
-<p>Nothing that Shipshape knows of. v1.34 removes no API version. The last release that did was v1.32.</p>
+<ul class="notes"><li><h3>scaleTargetRef without an API group</h3><p>From v1.34 the API server refuses a new autoscaler when its scaleTargetRef names no API group. One that is already in the cluster stays, but creating it again fails, for example in a new cluster or after a restore. It is worth fixing before then: without the group, the autoscaler cannot find what it should scale.</p></li></ul>
 
 
 

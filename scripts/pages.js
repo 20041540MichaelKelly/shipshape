@@ -12,7 +12,7 @@ const SITE = "https://shipshapek8s.com/";
 
 const INTRO = {
   33: "No API version goes away in v1.33, so most manifests keep working. The work is on the nodes: from this release on AWS publishes no Amazon Linux 2 images. The old Endpoints API also starts to warn.",
-  34: "v1.34 takes nothing away, but it is a poor place to stop. Its last patch came out in October 2026, and on Amazon EKS it already costs extra. Pass through it on the way to v1.35.",
+  34: "v1.34 removes no API version, but it refuses to create an autoscaler that does not say which API group its target is in. It is also a poor place to stop: its last patch came out in October 2026, and on Amazon EKS it already costs extra. Pass through it on the way to v1.35.",
   35: "Manifests that work on v1.34 keep working on v1.35. Nodes are another matter: the kubelet no longer starts on a machine that uses cgroup v1.",
   36: "v1.36 is the one that breaks manifests. It rejects IP and CIDR values that older releases let through, and pods with a gitRepo volume no longer start.",
   37: "Manifests that work on v1.36 keep working on v1.37. The surprises are in the kubelet and in monitoring: old flags that stop it from starting, and three metrics that disappear without an error.",

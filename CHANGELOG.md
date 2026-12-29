@@ -8,6 +8,10 @@
 - **IP and CIDR values that v1.36 rejects** (KEP-4858): leading zeros, host
   bits past the prefix, and IPv4-mapped IPv6, in NetworkPolicies, Services,
   Endpoints, EndpointSlices and pod templates.
+- **Three more things that newer API servers refuse**: a time zone inside a
+  CronJob's schedule (v1.29), the placeholder `caBundle: Cg==` in a
+  CustomResourceDefinition (v1.31), and an autoscaler whose target has no API
+  group (v1.34).
 - Volumes and names written inline, such as `- {name: src, gitRepo: {...}}`
   and `metadata: {name: x}`, are now read.
 - Team licences are fetched from https://shipshapek8s.com.

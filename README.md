@@ -160,6 +160,9 @@ IngressClasses, and reports the line of the field.
 | In-tree `cephfs` and `rbd` volumes | v1.31 | **Breaks**: no CSI migration |
 | In-tree `glusterfs` (v1.26), `flocker`, `quobyte`, `storageos` (v1.25), `scaleIO` (v1.22), `photonPersistentDisk` (v1.16) | as listed | **Breaks** |
 | In-tree `cinder` (v1.26), `awsElasticBlockStore`, `azureDisk` (v1.27), `gcePersistentDisk` (v1.28), `azureFile`, `vsphereVolume` (v1.30), `portworxVolume` (v1.36) | as listed | Notice: works only with the matching CSI driver installed |
+| `TZ=` or `CRON_TZ=` in a CronJob's `spec.schedule` | v1.29 | **Breaks**: the API server refuses to create it. Use `spec.timeZone` |
+| The placeholder `caBundle: Cg==` in a CustomResourceDefinition | v1.31 | **Breaks**: the custom resource is not served until a real certificate replaces it |
+| An autoscaler whose `scaleTargetRef` names no API group | v1.34 | **Breaks**: the API server refuses to create it |
 | IP and CIDR values with leading zeros or host bits, such as `010.0.0.5` or `192.168.0.5/24`, and IPv4-mapped IPv6 ([KEP-4858](https://www.kubernetes.dev/resources/keps/4858/)) | v1.36 | **Breaks**: the API server rejects the object when it is created |
 | Service `spec.externalIPs` ([KEP-5707](https://www.kubernetes.dev/resources/keps/5707/)) | v1.36 | Notice: deprecated; kube-proxy support planned to end from v1.40 at the earliest |
 | Seccomp alpha annotations | v1.25 | Notice: ignored, so the profile is not applied |

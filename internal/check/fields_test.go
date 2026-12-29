@@ -216,3 +216,26 @@ spec:
 		t.Errorf("inline list of mappings not opened:\n%s", all)
 	}
 }
+
+// Values that newer API servers refuse. The same file and list are in
+// test/web-engine.js.
+func TestStricterValidation(t *testing.T) {
+	data, err := os.ReadFile("../../test/stricter.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	res := ParseSource(string(data), "stricter.yaml")
+	want := []string{
+		"CronJob/report field/cron-timezone Breaks at v1.29 @8",
+		"CustomResourceDefinition/things.example.com field/crd-cabundle Breaks at v1.31 @62",
+		"HorizontalPodAutoscaler/inline field/hpa-target-group Breaks at v1.34 @25",
+		"HorizontalPodAutoscaler/rollout field/hpa-target-group Breaks at v1.34 @32",
+		"HorizontalPodAutoscaler/web field/hpa-target-group Breaks at v1.34 @17",
+	}
+	if got := summarize(Evaluate(res, 28, 34)); strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Fatalf("findings:\n%s\n\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	if ev := Evaluate(res, 24, 28); ev.Breaking != 0 {
+		t.Errorf("breaking=%d before v1.29, want 0", ev.Breaking)
+	}
+}
