@@ -51,7 +51,6 @@ working at the target version.
 | `target` | required | Version you are upgrading to |
 | `paths` | `.` | Files or directories, one per line |
 | `fail-on` | `blocker` | `blocker`, `deprecated` or `none` |
-
 | `pr-comment` | `false` | Post the report as one pull request comment (Team plan) |
 | `team-token` | empty | Team token, from a repository secret |
 
@@ -86,7 +85,7 @@ the [latest release](https://github.com/20041540MichaelKelly/shipshape/releases/
 your `PATH`. Each release includes a `SHA256SUMS` file. On Linux or macOS:
 
 ```sh
-VERSION=1.1.0 OS=linux ARCH=amd64   # or OS=darwin, ARCH=arm64
+VERSION=1.2.0 OS=linux ARCH=amd64   # or OS=darwin, ARCH=arm64
 curl -sSL https://github.com/20041540MichaelKelly/shipshape/releases/download/v$VERSION/shipshape_${VERSION}_${OS}_${ARCH}.tar.gz | tar -xz
 sudo mv shipshape_${VERSION}_${OS}_${ARCH}/shipshape /usr/local/bin/
 shipshape --version
@@ -125,7 +124,7 @@ read error.
 # .pre-commit-config.yaml
 repos:
   - repo: https://github.com/20041540MichaelKelly/shipshape
-    rev: v1.1.0
+    rev: v1.2.0
     hooks:
       - id: shipshape
         args: [--current=1.30, --target=1.36]
