@@ -25,6 +25,8 @@ const sessions = {
   [id("open")]: session({ status: "open", payment_status: "unpaid" }),
   [id("other")]: session({ payment_link: { url: "https://buy.stripe.com/something-else" } }),
   [id("nolink")]: session({ payment_link: null }),
+  [id("oldprice")]: session({ payment_link: { url: "https://buy.stripe.com/last-years-link" }, metadata: { shipshape_plan: "pack" } }),
+  [id("elsewhere")]: session({ metadata: { shipshape_plan: "something else" } }),
   [id("old")]: session({ created: now - (PACK_DAYS + 1) * 86400 }),
   [id("team")]: session({ payment_link: { url: "https://buy.stripe.com/teamlink" }, subscription: "sub_live1" }),
   [id("ended")]: session({ payment_link: { url: "https://buy.stripe.com/teamlink" }, subscription: "sub_ended" })
@@ -67,7 +69,8 @@ if (process.argv.includes("--serve")) {
   const html = await r.clone().text(); assert(!html.includes("buyer@example.com"), "the page shows no customer details");
   assert.deepStrictEqual(await unlock(r), { plan: "pack", exp: sessions[id("pack")].created + PACK_DAYS * 86400, ref: "SS-" + id("pack").slice(-8).toUpperCase() });
   assert.strictEqual((await unlock(await go("/claim?session_id=" + id("free")))).plan, "pack");
-  for (const [name, status] of [["slow", 202], ["open", 202], ["other", 404], ["nolink", 404], ["old", 410], ["ended", 402], ["missing", 404]]) {
+  assert.strictEqual((await unlock(await go("/claim?session_id=" + id("oldprice")))).plan, "pack", "earlier purchases survive a new Payment Link");
+  for (const [name, status] of [["elsewhere", 404], ["slow", 202], ["open", 202], ["other", 404], ["nolink", 404], ["old", 410], ["ended", 402], ["missing", 404]]) {
     r = await go("/claim?session_id=" + id(name)); assert.strictEqual(r.status, status, name); assert.strictEqual(await unlock(r), null, name + " must not unlock");
   }
   const before = calls.length;

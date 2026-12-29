@@ -234,7 +234,9 @@ can pay for something that cannot be unlocked.
 1. **Stripe.** Create a product called Shipshape Upgrade Pack with a one-time
    price of €149, and a Payment Link for it that redirects to
    `https://shipshapek8s.com/claim?session_id={CHECKOUT_SESSION_ID}` after
-   payment. With [Managed Payments](https://docs.stripe.com/payments/managed-payments)
+   payment. Give the link the metadata `shipshape_plan` = `pack`: that keeps
+   earlier purchases working if you replace the link later, for example to change
+   the price. With [Managed Payments](https://docs.stripe.com/payments/managed-payments)
    on, Stripe handles VAT, invoices and disputes.
 2. **Cloudflare.** Workers, shipshape, Settings, Variables and Secrets:
 

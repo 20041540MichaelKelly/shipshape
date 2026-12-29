@@ -50,7 +50,7 @@ function buy(url, env, plan) {
   const link = ready ? checkout(env, plan) : null, from = (url.searchParams.get("from") || "").replace(/[^a-z0-9-]/gi, "").slice(0, 40);
   // One line per click, with no visitor details: enough to see which button sells.
   console.log(JSON.stringify({ event: "buy", plan, from, open: !!link }));
-  if (!link) return page(env, 503, "Checkout is not open yet", `<p>The ${plan === "team" ? "Team plan" : "Upgrade Pack"} is about to go on sale. Email us and we will set you up by hand.</p>${help(env)}`);
+  if (!link) return page(env, 503, "Checkout is not open yet", `<p>The ${plan === "team" ? "Team plan" : "Upgrade Pack"} is about to go on sale. Email ${support(env)} and you will hear as soon as it does.</p><p><a href="/">Back to the checker</a></p>`);
   const to = new URL(link);
   if (from) to.searchParams.set("client_reference_id", from);
   return new Response(null, { status: 302, headers: { Location: to.href, "Cache-Control": "no-store" } });
@@ -70,9 +70,7 @@ async function claim(url, env) {
   if (status === 404) return page(env, 404, "We cannot find this purchase", `<p>Check that you copied the whole link.</p>${help(env)}`);
   if (status !== 200) return unavailable(env);
 
-  // Only purchases made through our own Payment Links count. The Stripe
-  // account may sell other things.
-  const link = s.payment_link && s.payment_link.url, plan = ["pack", "team"].find(p => checkout(env, p) && sameLink(checkout(env, p), link));
+  const plan = planOf(env, s);
   if (!plan) return page(env, 404, "This purchase is not for Shipshape", help(env));
   if (s.status !== "complete" || !["paid", "no_payment_required"].includes(s.payment_status)) {
     return page(env, 202, "Your payment is still going through", `<p>Some payment methods take a while. This page checks again on its own, and you can also come back to the same link later.</p>${help(env)}`, { refresh: 10 });
@@ -116,6 +114,14 @@ ${keep(here, "It shows your token, so keep it private.")}`, { unlock: { plan, ex
 function keep(link, note) {
   return `<h2>Keep this link</h2><p>Open it on any other computer to unlock that one too. ${note}</p>
 <div class="copy"><code id="link">${link}</code><button type="button" data-copy="link">Copy link</button></div>`;
+}
+// The Stripe account may sell other things, so a purchase has to say that it is
+// for Shipshape. The Payment Link's metadata does that, and keeps earlier
+// purchases working when the link is replaced, for example to change the price.
+// A link without metadata counts while it is the one in the settings.
+function planOf(env, s) {
+  const named = (s.metadata || {}).shipshape_plan, link = s.payment_link && s.payment_link.url;
+  return ["pack", "team"].find(p => named ? named === p : checkout(env, p) && sameLink(checkout(env, p), link));
 }
 function sameLink(a, b) {
   try { const x = new URL(a), y = new URL(b); return x.host === y.host && x.pathname.replace(/\/$/, "") === y.pathname.replace(/\/$/, ""); } catch { return false; }
@@ -187,10 +193,11 @@ function unb64(s) { return Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/
 function longDate(seconds) { return new Date(seconds * 1000).toLocaleDateString("en-IE", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }); }
 function esc(s) { return String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]); }
 function text(status, message) { return new Response(message + "\n", { status, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" } }); }
-function help(env) {
+function support(env) {
   const to = esc(env.SUPPORT_EMAIL || "support@shipshapek8s.com");
-  return `<p class="quiet">Stuck? Email <a href="mailto:${to}">${to}</a>. If you have paid, include the receipt.</p>`;
+  return `<a href="mailto:${to}">${to}</a>`;
 }
+function help(env) { return `<p class="quiet">Stuck? Email ${support(env)}. If you have paid, include the receipt.</p>`; }
 function unavailable(env) { return page(env, 503, "We cannot check your purchase right now", `<p>Your payment is safe with Stripe. Open this link again in a few minutes.</p>${help(env)}`); }
 
 // Every page here has the same look as the site and the same strict policy.
