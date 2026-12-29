@@ -4,6 +4,6 @@
 
 ## Checklist
 
-- [ ] `go test ./...` and `node test/web-engine.js web/index.html` pass
+- [ ] `go test ./...` and the Node tests in `test/` pass
 - [ ] A test fails without this change
-- [ ] Rule changes are made in both `rules.go` and `web/index.html`, with a source link
+- [ ] Rule changes are made in both `rules.go` and `web/engine.js`, with a source link

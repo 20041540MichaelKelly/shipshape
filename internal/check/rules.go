@@ -100,7 +100,7 @@ var Deprecations = []Deprecation{
 // for, so a "ready" verdict is never stronger than the rules behind it.
 const (
 	FirstCovered    = 16
-	VerifiedThrough = 37 // newest release checked against the migration guide
+	VerifiedThrough = 38 // newest release checked against the migration guide
 )
 
 // Effect says what happens to a resource that still uses a field.
@@ -117,12 +117,13 @@ const (
 // apiVersion is still served. Paths are dotted, with "[]" for list items.
 // {pod} stands for the pod spec and {podmeta} for the pod metadata of
 // whatever kind holds a pod template. A path ending in * matches by prefix.
-// The JSON names are those of FIELD_RULES in web/index.html.
+// The JSON names are those of FIELD_RULES in web/engine.js.
 type FieldRule struct {
 	ID         string   `json:"id"`
 	Kinds      []string `json:"kinds"`
 	Paths      []string `json:"paths"`
 	Value      string   `json:"value,omitempty"` // when set, the field must hold exactly this value
+	Check      string   `json:"check,omitempty"` // only values that newer validation rejects: "ip", "cidr", "tz" or "no-group"
 	Deprecated int      `json:"deprecated,omitempty"`
 	Removed    int      `json:"removed,omitempty"`
 	Effect     Effect   `json:"effect"`
@@ -174,8 +175,12 @@ func migratedVolume(typ string, removed int, driver string) FieldRule {
 	}
 }
 
+const strictNotes = "From v1.36 the API server rejects IP and CIDR values with leading zeros (010.0.0.5), CIDRs with bits set beyond the prefix (192.168.0.5/24) and IPv4-mapped IPv6 addresses (KEP-4858). Objects already in the cluster keep working, but creating them again fails, for example in a new cluster, after a restore or under a new name. The check can be turned off in v1.36 and v1.37 and is always on from v1.38."
+
 // FieldRules lists the fields, volume types and annotations Shipshape
-// detects. Sources: the v1.36 release notes (externalIPs, gitRepo), the
+// detects. Sources: the release notes of v1.29 (time zones in schedules),
+// v1.31 (caBundle), v1.34 (scaleTargetRef) and v1.36 (externalIPs, gitRepo,
+// strict IP and CIDR validation), the
 // Volumes and Persistent Volumes pages of the Kubernetes docs (in-tree
 // volume types), the Ingress NGINX retirement notice, and the API server's
 // own warnings for seccomp and AppArmor annotations.
@@ -186,6 +191,21 @@ var FieldRules = []FieldRule{
 	{ID: "volume-gitrepo", Kinds: PodKinds, Paths: []string{"{pod}.volumes[].gitRepo"}, Deprecated: 11, Removed: 36, Effect: Breaks,
 		Subject: "gitRepo volume", Repl: "an emptyDir volume filled by an init container (for example git-sync)",
 		Notes: "The gitRepo volume driver is permanently disabled from v1.36 (KEP-5040) and cannot be turned back on. The API server still accepts the object, so kubectl apply succeeds, but the kubelet will not start the pod. Clone the repository in an init container into an emptyDir volume, or run git-sync as a sidecar."},
+	{ID: "strict-cidr", Kinds: []string{"NetworkPolicy", "Service"}, Check: "cidr", Removed: 36, Effect: Breaks,
+		Paths:   []string{"spec.ingress[].from[].ipBlock.cidr", "spec.ingress[].from[].ipBlock.except[]", "spec.egress[].to[].ipBlock.cidr", "spec.egress[].to[].ipBlock.except[]", "spec.loadBalancerSourceRanges[]"},
+		Subject: "CIDR with host bits or leading zeros", Repl: "the network address, for example 192.168.0.0/24", Notes: strictNotes},
+	{ID: "strict-ip", Kinds: append([]string{"Service", "Endpoints", "EndpointSlice"}, PodKinds...), Check: "ip", Removed: 36, Effect: Breaks,
+		Paths:   []string{"spec.clusterIP", "spec.clusterIPs[]", "spec.externalIPs[]", "subsets[].addresses[].ip", "subsets[].notReadyAddresses[].ip", "endpoints[].addresses[]", "{pod}.hostAliases[].ip", "{pod}.dnsConfig.nameservers[]"},
+		Subject: "IP address with leading zeros", Repl: "the same address in its plain form, for example 10.0.0.5", Notes: strictNotes},
+	{ID: "cron-timezone", Kinds: []string{"CronJob"}, Paths: []string{"spec.schedule"}, Check: "tz", Removed: 29, Effect: Breaks,
+		Subject: "time zone in spec.schedule", Repl: "spec.timeZone",
+		Notes: "From v1.29 the API server refuses a new CronJob with TZ= or CRON_TZ= in its schedule. One that is already in the cluster keeps running, but creating it again fails, for example in a new cluster or after a restore. Put the time zone in spec.timeZone, which works from v1.25."},
+	{ID: "crd-cabundle", Kinds: []string{"CustomResourceDefinition"}, Paths: []string{"spec.conversion.webhook.clientConfig.caBundle", "spec.conversion.webhookClientConfig.caBundle"}, Value: "Cg==", Removed: 31, Effect: Breaks,
+		Subject: "placeholder caBundle", Repl: "no caBundle field, so that it is filled in for you",
+		Notes: "Cg== is a placeholder that many operator templates leave in caBundle. From v1.31 a definition created with it is not served until a real certificate replaces it, and applying it over a real certificate is refused. Leave the field out: cert-manager or the operator fills it in."},
+	{ID: "hpa-target-group", Kinds: []string{"HorizontalPodAutoscaler"}, Paths: []string{"spec.scaleTargetRef.kind"}, Check: "no-group", Removed: 34, Effect: Breaks,
+		Subject: "scaleTargetRef without an API group", Repl: "an apiVersion with its group, for example apps/v1 for a Deployment",
+		Notes: "From v1.34 the API server refuses a new autoscaler when its scaleTargetRef names no API group. One that is already in the cluster stays, but creating it again fails, for example in a new cluster or after a restore. It is worth fixing before then: without the group, the autoscaler cannot find what it should scale."},
 	goneVolume("photonPersistentDisk", 0, 16, "a volume from a CSI driver"),
 	goneVolume("scaleIO", 0, 22, "a volume from a CSI driver (for example Dell PowerFlex)"),
 	goneVolume("flocker", 0, 25, "a volume from a CSI driver"),
@@ -237,6 +257,27 @@ func unset(v string) bool {
 	return false
 }
 
+// rejects reports whether newer validation refuses the value of an entry.
+func (fr FieldRule) rejects(r Resource, e Entry) bool {
+	switch fr.Check {
+	case "tz":
+		return strings.Contains(e.Value, "TZ=")
+	case "no-group":
+		// A ReplicationController is the one scalable kind in the core group,
+		// which has no name.
+		if e.Value == "" || e.Value == "ReplicationController" {
+			return false
+		}
+		for _, x := range r.Entries {
+			if x.Path == strings.TrimSuffix(e.Path, "kind")+"apiVersion" && (strings.Contains(x.Value, "/") || strings.Contains(x.Value, "{{")) {
+				return false
+			}
+		}
+		return true
+	}
+	return looseValue(fr.Check, e.Value)
+}
+
 // Match returns the line of the first entry in r that the rule matches.
 func (fr FieldRule) Match(r Resource) (line int, ok bool) {
 	if !contains(fr.Kinds, r.Kind) {
@@ -250,6 +291,12 @@ func (fr FieldRule) Match(r Resource) (line int, ok bool) {
 		prefix := strings.HasSuffix(pat, "*")
 		pat = strings.TrimSuffix(pat, "*")
 		for i, e := range r.Entries {
+			if fr.Check != "" {
+				if e.Path == pat && fr.rejects(r, e) {
+					return e.Line, true
+				}
+				continue
+			}
 			if prefix {
 				if !strings.HasPrefix(e.Path, pat) || (fr.Value != "" && e.Value != fr.Value) {
 					continue

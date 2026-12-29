@@ -112,7 +112,7 @@ func TestCoverageCaveats(t *testing.T) {
 		t.Errorf("in-range upgrade has caveats: %v", c)
 	}
 	c := Coverage(14, VerifiedThrough+1)
-	if len(c) != 2 || !strings.Contains(c[0], "before v1.16") || !strings.Contains(c[1], "last checked against v1.37") {
+	if len(c) != 2 || !strings.Contains(c[0], "before v1.16") || !strings.Contains(c[1], "last checked against v1.38") {
 		t.Fatalf("caveats = %v", c)
 	}
 	ev := Evaluate(nil, 36, VerifiedThrough+1)

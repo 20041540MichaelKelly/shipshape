@@ -1,0 +1,256 @@
+// The part of shipshapek8s.com that is not a static file. Cloudflare serves
+// everything in web/ itself and calls this for any other path:
+//
+//   GET  /buy/pack, /buy/team      sends the buyer to Stripe
+//   GET  /claim?session_id=cs_...  checks the payment and unlocks the browser
+//                                  with a cookie, which the checker page reads
+//   POST /v1/license               swaps a Team token for a 24-hour licence
+//
+// It stores nothing. Stripe is the only record of who paid, so there are no
+// customer details here to lose. The checker page never talks to it: that
+// page's Content-Security-Policy blocks every request.
+//
+// Settings (Cloudflare dashboard, Workers, shipshape, Settings, Variables):
+//   PACK_CHECKOUT_URL      Stripe Payment Link for the Upgrade Pack
+//   TEAM_CHECKOUT_URL      Stripe Payment Link for the Team plan, optional
+//   STRIPE_API_KEY         secret: a key that can only read Checkout Sessions,
+//                          Payment Links, PaymentIntents and Charges, and for
+//                          the Team plan Subscriptions
+//   SHIPSHAPE_PRIVATE_KEY  secret, Team plan only: from shipshape keygen
+//   SUPPORT_EMAIL          shown when something needs a person
+
+const DAY = 86400;
+const PACK_DAYS = 365;
+const TEAM_BROWSER_DAYS = 35; // a Team buyer reopens the claim link each month
+const LICENCE_HOURS = 24;
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url), path = url.pathname.replace(/\/+$/, "") || "/";
+    try {
+      if (path === "/buy/pack" || path === "/buy/team") return get(request) || buy(url, env, path.slice(5));
+      if (path === "/claim") return get(request) || await claim(url, env, request.headers.get("Cookie") || "");
+      if (path === "/v1/license") return await licence(request, env);
+    } catch (e) {
+      console.log(JSON.stringify({ event: "error", path, message: String(e && e.message) }));
+      return page(env, 503, "This did not work", `<p>Something failed on our side. Nothing was charged by this page. Try again in a minute.</p>${help(env)}`);
+    }
+    const missing = env.ASSETS && await env.ASSETS.fetch(new Request(new URL("/404", url)));
+    return missing && missing.ok ? new Response(missing.body, { status: 404, headers: missing.headers }) : page(env, 404, "There is no page here", `<p><a href="/">Go to the checker</a></p>`);
+  }
+};
+
+function get(request) {
+  return request.method === "GET" || request.method === "HEAD" ? null : new Response("method not allowed\n", { status: 405, headers: { Allow: "GET, HEAD" } });
+}
+
+/* Buying */
+
+function buy(url, env, plan) {
+  // Never take money before the page that unlocks the purchase can work.
+  const ready = env.STRIPE_API_KEY && (plan === "pack" || env.SHIPSHAPE_PRIVATE_KEY);
+  const link = ready ? checkout(env, plan) : null, from = (url.searchParams.get("from") || "").replace(/[^a-z0-9-]/gi, "").slice(0, 40);
+  // One line per click, with no visitor details: enough to see which button sells.
+  console.log(JSON.stringify({ event: "buy", plan, from, open: !!link }));
+  if (!link) return page(env, 503, "Checkout is not open yet", `<p>The ${plan === "team" ? "Team plan" : "Upgrade Pack"} is about to go on sale. Email ${support(env)} and you will hear as soon as it does.</p><p><a href="/">Back to the checker</a></p>`);
+  const to = new URL(link);
+  if (from) to.searchParams.set("client_reference_id", from);
+  return new Response(null, { status: 302, headers: { Location: to.href, "Cache-Control": "no-store" } });
+}
+function checkout(env, plan) {
+  const link = plan === "team" ? env.TEAM_CHECKOUT_URL : env.PACK_CHECKOUT_URL;
+  return link && /^https:\/\//.test(link.trim()) ? link.trim() : null;
+}
+
+/* After paying */
+
+async function claim(url, env, cookies) {
+  const id = url.searchParams.get("session_id") || "";
+  if (!/^cs_(live|test)_[A-Za-z0-9]{10,250}$/.test(id)) return page(env, 400, "This link is not complete", `<p>Use the whole link from the page you saw after paying. It contains <code>session_id=cs_</code> and a long code.</p>${help(env)}`);
+  if (!env.STRIPE_API_KEY) return unavailable(env);
+  const { status, body: s } = await purchase(env, id);
+  if (status === 404) return page(env, 404, "We cannot find this purchase", `<p>Check that you copied the whole link.</p>${help(env)}`);
+  if (status !== 200) return unavailable(env);
+
+  const plan = planOf(env, s);
+  if (!plan) return page(env, 404, "This purchase is not for Shipshape", help(env));
+  if (s.status !== "complete" || !["paid", "no_payment_required"].includes(s.payment_status)) {
+    return page(env, 202, "Your payment is still going through", `<p>Some payment methods take a while. This page checks again on its own, and you can also come back to the same link later.</p>${help(env)}`, { refresh: 10 });
+  }
+
+  const now = Math.floor(Date.now() / 1000), here = `${url.origin}/claim?session_id=${id}`, ref = "SS-" + id.slice(-8).toUpperCase();
+  // A refund does not change the Checkout Session, only the charge behind it.
+  if (((s.payment_intent || {}).latest_charge || {}).refunded) {
+    return page(env, 410, "This purchase was refunded", `<p>So this link no longer opens the Upgrade Pack. The free checker is still there for you.</p><p><a class="button" href="/">Open the checker</a></p>${help(env)}`, { lock: cookies.includes(ref) });
+  }
+  // Buyers who do not know the name on their statement ask their bank for the money back.
+  const seller = (s.managed_payments || {}).enabled ? `<p class="quiet">Your receipt comes from Link, which is part of Stripe, and your card statement will say LINK.COM.</p>` : "";
+  if (plan === "pack") {
+    const exp = s.created + PACK_DAYS * DAY;
+    if (exp <= now) return page(env, 410, "This Upgrade Pack has ended", `<p>It ran for 12 months, until ${longDate(exp)}.</p><p><a class="button" href="/buy/pack?from=renew">Buy another 12 months</a></p>${help(env)}`);
+    return page(env, 200, "Your Upgrade Pack is open", `
+<p>This browser is unlocked until <b>${longDate(exp)}</b>. Add your manifests and the plan and the rewritten files are ready.</p>
+<p><a class="button" href="/#pack">Open the checker</a></p>
+${keep(here, "It works for everyone at your company who is working on the upgrade.")}
+${seller}`, { unlock: { plan, exp, ref } });
+  }
+
+  // Team: the subscription has to be live now, not only when it was bought.
+  const sub = await subscription(env, s.subscription);
+  if (!sub) return unavailable(env);
+  if (!sub.active) return page(env, 402, "This Team subscription is not active", `<p><a class="button" href="/buy/team?from=renew">Subscribe again</a></p>${help(env)}`);
+  if (!env.SHIPSHAPE_PRIVATE_KEY) return unavailable(env);
+  const token = await teamToken(env, s.subscription, sub.version);
+  return page(env, 200, "You are on Shipshape Team", `
+<p>Save this token as a repository or organisation secret named <code>SHIPSHAPE_TOKEN</code>. Treat it like a password.</p>
+<div class="copy"><code id="token">${token}</code><button type="button" data-copy="token">Copy token</button></div>
+<p>Then turn the Team features on in your workflow:</p>
+<pre tabindex="0">permissions:
+  contents: read
+  pull-requests: write
+steps:
+  - uses: actions/checkout@v4
+  - uses: 20041540MichaelKelly/shipshape@v1
+    with:
+      current: "1.34"
+      target: "1.37"
+      pr-comment: true
+      team-token: \${{ secrets.SHIPSHAPE_TOKEN }}</pre>
+<p>The Upgrade Pack is included. This browser is unlocked for the next month; open this link again to renew it.</p>
+<p><a class="button" href="/#pack">Open the checker</a></p>
+${keep(here, "It shows your token, so keep it private.")}
+${seller}`, { unlock: { plan, exp: now + TEAM_BROWSER_DAYS * DAY, ref } });
+}
+function keep(link, note) {
+  return `<h2>Keep this link</h2><p>Open it on any other computer to unlock that one too. ${note}</p>
+<div class="copy"><code id="link">${link}</code><button type="button" data-copy="link">Copy link</button></div>
+<p><a href="mailto:?subject=${encodeURIComponent("Shipshape: our unlock link")}&amp;body=${encodeURIComponent("Open this on any computer to unlock Shipshape there:\n\n" + link)}">Email it to yourself</a></p>`;
+}
+// Reads a purchase, with the payment behind it to see whether it was refunded.
+// A key that may not read all of that still has to open what people paid for,
+// so then this asks for less.
+async function purchase(env, id) {
+  let r;
+  for (const more of ["?expand[]=payment_link&expand[]=payment_intent.latest_charge", "?expand[]=payment_link", ""]) {
+    r = await stripe(env, `checkout/sessions/${id}${more}`);
+    if (r.status !== 400 && r.status !== 403) break;
+  }
+  return r;
+}
+// The Stripe account may sell other things, so a purchase has to say that it is
+// for Shipshape. The Payment Link's metadata does that, and keeps earlier
+// purchases working when the link is replaced, for example to change the price.
+// A link without metadata counts while it is the one in the settings.
+function planOf(env, s) {
+  const named = (s.metadata || {}).shipshape_plan, link = s.payment_link && s.payment_link.url;
+  return ["pack", "team"].find(p => named ? named === p : checkout(env, p) && sameLink(checkout(env, p), link));
+}
+function sameLink(a, b) {
+  try { const x = new URL(a), y = new URL(b); return x.host === y.host && x.pathname.replace(/\/$/, "") === y.pathname.replace(/\/$/, ""); } catch { return false; }
+}
+
+/* Team licences. A token is the subscription id signed with our key, so there
+   is no list of tokens to keep. To cancel a leaked one, add the metadata
+   shipshape_token_version = 2 to the subscription in Stripe and have the
+   customer open their claim link again. */
+
+async function licence(request, env) {
+  if (request.method !== "POST") return new Response("method not allowed\n", { status: 405, headers: { Allow: "POST" } });
+  if (!env.SHIPSHAPE_PRIVATE_KEY || !env.STRIPE_API_KEY) return text(503, "licences are not available");
+  const token = /^Bearer\s+(\S+)$/.exec(request.headers.get("Authorization") || "");
+  if (!token) return text(401, "missing bearer token");
+  const claim = await readTeamToken(env, token[1]);
+  if (!claim) return text(401, "unknown token");
+  const sub = await subscription(env, claim.s);
+  if (!sub) return text(503, "could not check the subscription, try again");
+  if (sub.version !== claim.v) return text(401, "this token has been replaced");
+  if (!sub.active) return text(402, "subscription is not active");
+  const exp = Math.floor(Date.now() / 1000) + LICENCE_HOURS * 3600;
+  const { key } = await keys(env), payload = bytes(JSON.stringify({ sub: sub.customer, plan: "team", exp }));
+  const signed = b64(payload) + "." + b64(new Uint8Array(await crypto.subtle.sign("Ed25519", key, payload)));
+  return new Response(JSON.stringify({ license: signed, expires_at: new Date(exp * 1000).toISOString() }) + "\n", { headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
+}
+async function subscription(env, id) {
+  if (!/^sub_[A-Za-z0-9]+$/.test(id || "")) return null;
+  const { status, body } = await stripe(env, "subscriptions/" + id);
+  if (status === 404) return { active: false, version: 0 };
+  if (status !== 200) return null;
+  // past_due stays active: Stripe is still retrying the card.
+  return { active: ["active", "trialing", "past_due"].includes(body.status), customer: String(body.customer), version: Number((body.metadata || {}).shipshape_token_version || 1) };
+}
+const TOKEN = "shipshape-team-token:"; // keeps token and licence signatures apart
+async function teamToken(env, sub, version) {
+  const { key } = await keys(env), payload = b64(bytes(JSON.stringify({ s: sub, v: version })));
+  return "shp_" + payload + "." + b64(new Uint8Array(await crypto.subtle.sign("Ed25519", key, bytes(TOKEN + payload))));
+}
+async function readTeamToken(env, token) {
+  const m = /^shp_([\w-]+)\.([\w-]+)$/.exec(token);
+  if (!m || token.length > 1000) return null;
+  try {
+    const { pub } = await keys(env);
+    return await crypto.subtle.verify("Ed25519", pub, unb64(m[2]), bytes(TOKEN + m[1])) ? JSON.parse(new TextDecoder().decode(unb64(m[1]))) : null;
+  } catch { return null; }
+}
+// The private key is the 32-byte seed that `shipshape-server keygen` prints.
+async function keys(env) {
+  const seed = unb64(env.SHIPSHAPE_PRIVATE_KEY.trim());
+  if (seed.length !== 32) throw new Error("SHIPSHAPE_PRIVATE_KEY is not a 32-byte key");
+  const der = new Uint8Array([0x30, 0x2e, 0x02, 0x01, 0x00, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x04, 0x22, 0x04, 0x20, ...seed]);
+  const key = await crypto.subtle.importKey("pkcs8", der, "Ed25519", true, ["sign"]);
+  const { x } = await crypto.subtle.exportKey("jwk", key);
+  return { key, pub: await crypto.subtle.importKey("jwk", { kty: "OKP", crv: "Ed25519", x }, "Ed25519", false, ["verify"]) };
+}
+
+/* Small things */
+
+async function stripe(env, path) {
+  const r = await fetch("https://api.stripe.com/v1/" + path, { headers: { Authorization: "Bearer " + env.STRIPE_API_KEY.trim() } });
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok && r.status !== 404) console.log(JSON.stringify({ event: "stripe", status: r.status, code: body.error && (body.error.code || body.error.type) }));
+  return { status: r.status, body };
+}
+function bytes(s) { return new TextEncoder().encode(s); }
+function b64(u8) { return btoa(String.fromCharCode(...u8)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); }
+function unb64(s) { return Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0)); }
+function longDate(seconds) { return new Date(seconds * 1000).toLocaleDateString("en-IE", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }); }
+function esc(s) { return String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]); }
+function text(status, message) { return new Response(message + "\n", { status, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" } }); }
+function support(env) {
+  const to = esc(env.SUPPORT_EMAIL || "support@shipshapek8s.com");
+  return `<a href="mailto:${to}">${to}</a>`;
+}
+function help(env) { return `<p class="quiet">Stuck? Email ${support(env)}. If you have paid, include the receipt.</p>`; }
+function unavailable(env) { return page(env, 503, "We cannot check your purchase right now", `<p>Your payment is safe with Stripe. Open this link again in a few minutes.</p>${help(env)}`); }
+
+// Every page here has the same look as the site and the same strict policy.
+// The unlock is a cookie from the server because Safari clears what scripts
+// store after a week without a visit. The checker page has to read it, so it
+// is not HttpOnly. It holds nothing secret and nothing about the buyer.
+function page(env, status, title, body, { unlock, lock, refresh } = {}) {
+  const data = unlock ? ` data-ref="${esc(unlock.ref)}"` : "", cookie = {};
+  if (unlock || lock) cookie["Set-Cookie"] = `ss-pack=${unlock ? encodeURIComponent(JSON.stringify(unlock)) : ""}; Max-Age=${unlock ? unlock.exp - Math.floor(Date.now() / 1000) : 0}; Path=/; Secure; SameSite=Lax`;
+  return new Response(`<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">${refresh ? `\n<meta http-equiv="refresh" content="${refresh}">` : ""}
+<title>${esc(title)} - Shipshape</title>
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/site.css">
+<script src="/claim.js" defer></script>
+</head>
+<body class="plain"${data}>
+<header class="bar"><a class="brand" href="/"><img src="/icon.svg" alt="" width="28" height="28">Shipshape</a></header>
+<main class="text">
+<h1>${esc(title)}</h1>
+${body}
+</main>
+</body>
+</html>
+`, { status, headers: {
+    ...cookie, "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store, no-transform", "Referrer-Policy": "no-referrer",
+    "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'",
+    "X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY", "Strict-Transport-Security": "max-age=31536000"
+  } });
+}

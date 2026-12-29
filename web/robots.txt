@@ -1,0 +1,5 @@
+User-agent: *
+Disallow: /buy/
+Disallow: /claim
+
+Sitemap: https://shipshapek8s.com/sitemap.xml

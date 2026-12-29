@@ -1,11 +1,7 @@
-// Runs the in-browser engine from web/index.html under Node against the same
-// cases as the Go tests. Usage: node test/web-engine.js web/index.html
+// Runs the in-browser engine under Node against the same cases as the Go
+// tests: node test/web-engine.js
 const fs = require("fs"), assert = require("assert");
-const html = fs.readFileSync(process.argv[2], "utf8");
-const src = html.match(/<script id="engine">([\s\S]*?)<\/script>/)[1];
-const m = { exports: {} };
-new Function("module", src)(m);
-const E = m.exports;
+const E = require("../web/engine.js");
 // Same cases as the Go tests.
 const svc = `apiVersion: v1
 kind: Service
@@ -65,9 +61,9 @@ metadata: {name: real}
 `;
 ev = E.evaluate(E.parseSource(cfg, "k.yaml"), 30, 33);
 assert.strictEqual(ev.ignored, 4); assert.strictEqual(ev.scanned, 1); assert.strictEqual(ev.ready, 1);
-assert.strictEqual(E.coverage(24, 37).length, 0);
-const c = E.coverage(14, 38);
-assert(c[0].includes("before v1.16") && c[1].includes("Removals in v1.38 are"));
+assert.strictEqual(E.coverage(24, 38).length, 0);
+const c = E.coverage(14, 39);
+assert(c[0].includes("before v1.16") && c[1].includes("Removals in v1.39 are"));
 // Field rules: the same fixture and expectations as fields_test.go.
 const path = require("path");
 const fieldsSrc = fs.readFileSync(path.join(__dirname, "fields.yaml"), "utf8");
@@ -99,6 +95,50 @@ assert.deepStrictEqual(summarize(E.evaluate(E.parseSource(jd, "d.json"), 35, 36)
   ["Deployment/j field/seccomp-annotation Ignored since v1.25 @0", "Deployment/j field/volume-gitrepo Breaks at v1.36 @0"]);
 assert(E.markdownReport(ev, 35, 36).includes("| Breaks at v1.36 | Deployment/docs | `gitRepo volume` |"));
 
+// Strict IP and CIDR values: the same table and fixture as ip_test.go.
+JSON.parse(fs.readFileSync(path.join(__dirname, "addresses.json"), "utf8")).forEach(c => {
+  assert.strictEqual(E.looseValue("ip", c.value), c.ip, "ip " + c.value);
+  assert.strictEqual(E.looseValue("cidr", c.value), c.cidr, "cidr " + c.value);
+});
+// Quotes inside inline values. The same file and list are in fields_test.go.
+const quotes = E.parseSource(fs.readFileSync(path.join(__dirname, "quotes.yaml"), "utf8"), "quotes.yaml"), entry = {};
+quotes.forEach(r => r.entries.forEach(e => { entry[r.name + " " + e.path] = e.value; }));
+for (const [k, want] of Object.entries({
+  "talker metadata.annotations.note": 'say "hi", then go', "talker metadata.annotations.other": "it's, fine",
+  "talker metadata.annotations.plain": "don't stop", "talker metadata.annotations.after": "here",
+  "disk metadata.annotations.size": '5" wide', "disk metadata.annotations.by": "me",
+  "split metadata.annotations.a": "b # not a comment", "split metadata.annotations.c": "it's",
+  "over-lines metadata.labels.app": "web", "over-lines spec.type": "ClusterIP",
+  "disk spec.containers[].command[]": 'echo "a, b" }', "disk spec.volumes[].downwardAPI.items[].path": 'a 5" disk, old' })) assert.strictEqual(entry[k], want, k);
+const quoted = summarize(E.evaluate(quotes, 28, 36));
+assert(quoted.includes("Pod/disk field/volume-gitrepo Breaks at v1.36 @12") && quoted.includes("Service/over-lines field/strict-ip Breaks at v1.36 @31"), quoted.join("\n"));
+
+// Values that newer API servers refuse. The same file and list are in fields_test.go.
+const stricterSrc = fs.readFileSync(path.join(__dirname, "stricter.yaml"), "utf8");
+assert.deepStrictEqual(summarize(E.evaluate(E.parseSource(stricterSrc, "stricter.yaml"), 28, 34)), [
+  "CronJob/report field/cron-timezone Breaks at v1.29 @8",
+  "CustomResourceDefinition/things.example.com field/crd-cabundle Breaks at v1.31 @62",
+  "HorizontalPodAutoscaler/inline field/hpa-target-group Breaks at v1.34 @25",
+  "HorizontalPodAutoscaler/rollout field/hpa-target-group Breaks at v1.34 @32",
+  "HorizontalPodAutoscaler/web field/hpa-target-group Breaks at v1.34 @17"]);
+assert.strictEqual(E.evaluate(E.parseSource(stricterSrc, "stricter.yaml"), 24, 28).breaking, 0);
+
+const strictSrc = fs.readFileSync(path.join(__dirname, "strict-ip.yaml"), "utf8");
+assert.deepStrictEqual(summarize(E.evaluate(E.parseSource(strictSrc, "strict-ip.yaml"), 35, 36)), [
+  "Endpoints/legacy deprecated-api/v1/Endpoints Deprecated since v1.33 @52",
+  "Endpoints/legacy field/strict-ip Breaks at v1.36 @60",
+  "NetworkPolicy/egress-list field/strict-cidr Breaks at v1.36 @26",
+  "NetworkPolicy/office field/strict-cidr Breaks at v1.36 @11",
+  "Pod/hosts field/strict-ip Breaks at v1.36 @68",
+  "Service/lb field/strict-cidr Breaks at v1.36 @48",
+].sort());
+const before = E.evaluate(E.parseSource(strictSrc, "strict-ip.yaml"), 33, 35);
+assert.deepStrictEqual([before.breaking, before.deprecated], [0, 5]);
+
+const inline = "apiVersion: v1\nkind: Pod\nmetadata: {name: inline}\nspec:\n  volumes:\n  - {name: src, gitRepo: {repository: \"https://example.com/a.git\"}}\n  containers: [{name: app, image: busybox}]\n";
+assert.deepStrictEqual(summarize(E.evaluate(E.parseSource(inline, "i.yaml"), 35, 36)), ["Pod/inline field/volume-gitrepo Breaks at v1.36 @6"]);
+assert(E.parseSource(inline, "i.yaml")[0].entries.some(e => e.path === "spec.containers[].image" && e.value === "busybox"));
+
 // Regressions: a block scalar as a list item, and nested flow mappings.
 const q = E.parseSource("apiVersion: v1\nkind: Pod\nmetadata:\n  name: q\n  annotations: {outer: {container.seccomp.security.alpha.kubernetes.io/a: x}}\nspec:\n  containers:\n  - args:\n    - |\n      volumes:\n      - gitRepo: {}\n    name: c\n", "q.yaml")[0].entries.map(e => e.path).join("\n");
 assert(!q.includes("args[].volumes"));
@@ -106,8 +146,8 @@ assert(q.includes("metadata.annotations.outer.container.seccomp.security.alpha.k
 assert(q.includes("spec.containers[].name"));
 
 // The bundled example must still give the published numbers.
-const ex = html.match(/var EXAMPLE = \[([\s\S]*?)\]\.join/)[1];
-const exText = eval("[" + ex + "]").join("\n");
-ev = E.evaluate(E.parseSource(exText, "pasted.yaml"), 24, 33);
-assert.deepStrictEqual([ev.scanned, ev.breaking, ev.deprecated, ev.ready], [7, 4, 1, 2]);
+const html = fs.readFileSync(path.join(__dirname, "../web/index.html"), "utf8");
+const exText = html.match(/<textarea id="src"[^>]*>\n?([\s\S]*?)<\/textarea>/)[1].replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+ev = E.evaluate(E.parseSource(exText, "pasted.yaml"), 34, 37);
+assert.deepStrictEqual([ev.scanned, ev.breaking, ev.deprecated, ev.ready], [6, 2, 2, 2]);
 console.log("web engine: all checks passed");

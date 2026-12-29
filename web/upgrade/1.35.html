@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kubernetes 1.35 upgrade: what breaks, and which add-on versions run on it</title>
+<meta name="description" content="Manifests that work on v1.34 keep working on v1.35. Nodes are another matter: the kubelet no longer starts on a machine that uses cgroup v1.">
+<link rel="canonical" href="https://shipshapek8s.com/upgrade/1.35">
+<meta property="og:title" content="Kubernetes 1.35 upgrade: what breaks, and which add-on versions run on it">
+<meta property="og:description" content="Manifests that work on v1.34 keep working on v1.35. Nodes are another matter: the kubelet no longer starts on a machine that uses cgroup v1.">
+<meta property="og:image" content="https://shipshapek8s.com/card.png">
+<meta property="og:url" content="https://shipshapek8s.com/upgrade/1.35">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#13243a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='4' fill='%2313243a'/%3E%3Cpath d='M0 21q4-4 8 0t8 0 8 0 8 0v7a4 4 0 0 1-4 4H4a4 4 0 0 1-4-4z' fill='%23a5321f'/%3E%3Cpath d='M8 11.5l5.2 5.2L24 6' fill='none' stroke='%23fff' stroke-width='3.4' stroke-linecap='square'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="../site.css">
+</head>
+<body class="plain">
+<!-- Written by scripts/pages.js. Edit that, not this file. -->
+<header class="bar">
+  <a class="brand" href="../"><svg width="28" height="28" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="4" fill="#13243a"/><path d="M0 21q4-4 8 0t8 0 8 0 8 0v7a4 4 0 0 1-4 4H4a4 4 0 0 1-4-4z" fill="#a5321f"/><path d="M8 11.5l5.2 5.2L24 6" fill="none" stroke="#fff" stroke-width="3.4" stroke-linecap="square"/></svg>Shipshape</a>
+  <nav aria-label="Site"><a href="../">Check your cluster</a></nav>
+</header>
+<main class="text">
+<h1>Upgrading to Kubernetes 1.35</h1>
+<p class="lede">Manifests that work on v1.34 keep working on v1.35. Nodes are another matter: the kubelet no longer starts on a machine that uses cgroup v1.</p>
+<p><a class="button" href="../?from=1.34&amp;to=1.35">Check your cluster for this upgrade</a></p>
+<p class="quiet">Free, and it runs in your browser. Your YAML is never uploaded.</p>
+
+<h2>What stops working in your manifests</h2>
+<p>Nothing that Shipshape knows of. v1.35 removes no API version. The last release that did was v1.32.</p>
+
+<h2>What to check on the cluster</h2>
+<ul class="notes"><li><h3>Check every node uses cgroup v2</h3><p>From v1.35 the kubelet does not start on a cgroup v1 node. failCgroupV1: false in the kubelet configuration buys time, and support is planned to go completely. <a href="https://kubernetes.io/blog/2025/12/17/kubernetes-v1-35-release/">Source</a></p></li><li><h3>Remove the --pod-infra-container-image kubelet flag</h3><p>v1.35 removed it. This only affects custom node images and extra kubelet arguments. <a href="https://docs.aws.amazon.com/eks/latest/userguide/kubernetes-versions-standard.html">Source</a></p></li><li><h3>Check whether kube-proxy runs in ipvs mode</h3><p>ipvs mode is deprecated from v1.35, expected to be off by default by v1.40 and gone by v1.43. It still works. Plan a move to nftables mode. <a href="https://kubernetes.io/blog/2026/08/26/kubernetes-v1-37-release/">Source</a></p></li><li><h3>Check Fluent Bit filters on Fargate</h3><p>Fargate on v1.35 and later writes non-ASCII characters in logs as \uXXXX. Filters that match those characters need updating. <a href="https://docs.aws.amazon.com/eks/latest/userguide/kubernetes-versions-standard.html">Source</a></p></li></ul>
+
+<h2>Add-on versions that run on v1.35</h2>
+<p>These are each project's own statements, last checked on 28 December 2026.</p>
+<div class="scroll"><table>
+<thead><tr><th scope="col">Add-on</th><th scope="col">Versions for v1.35</th><th scope="col">The project says</th></tr></thead>
+<tbody><tr><th scope="row">cert-manager</th><td>1.19 to 1.22</td><td><a href="https://cert-manager.io/docs/releases/">supported</a></td></tr>
+<tr><th scope="row">Istio</th><td>1.29 to 1.32</td><td><a href="https://istio.io/latest/docs/releases/supported-releases/">supported</a></td></tr>
+<tr><th scope="row">Argo CD</th><td>3.3 to 3.6</td><td><a href="https://argo-cd.readthedocs.io/en/stable/operator-manual/tested-kubernetes-versions/">tested</a></td></tr>
+<tr><th scope="row">Cilium</th><td>1.19 and 1.20</td><td><a href="https://docs.cilium.io/en/stable/network/kubernetes/compatibility/">tested</a></td></tr>
+<tr><th scope="row">Karpenter</th><td>1.9 or later</td><td><a href="https://karpenter.sh/docs/upgrading/compatibility/">supported</a></td></tr>
+<tr><th scope="row">KEDA</th><td>2.20 and 2.21</td><td><a href="https://keda.sh/docs/latest/operate/cluster/">tested</a></td></tr>
+<tr><th scope="row">Kyverno</th><td>1.17 to 1.20</td><td><a href="https://kyverno.io/docs/installation/releases/">supported</a></td></tr>
+<tr><th scope="row">Ingress NGINX</th><td>1.15</td><td><a href="https://github.com/kubernetes/ingress-nginx#supported-versions-table">supported</a></td></tr>
+<tr><th scope="row">Cluster Autoscaler</th><td>1.35, the same as the cluster</td><td><a href="https://github.com/kubernetes/autoscaler/tree/master/cluster-autoscaler#releases">tested</a></td></tr>
+<tr><th scope="row">External Secrets Operator</th><td>2.0 to 2.8</td><td><a href="https://external-secrets.io/latest/introduction/stability-support/">tested</a></td></tr>
+<tr><th scope="row">kube-state-metrics</th><td>2.19</td><td><a href="https://github.com/kubernetes/kube-state-metrics#compatibility-matrix">built against it</a></td></tr>
+<tr><th scope="row">Metrics Server</th><td>0.4 or later</td><td><a href="https://github.com/kubernetes-sigs/metrics-server#compatibility-matrix">supported</a></td></tr>
+<tr><th scope="row">ExternalDNS</th><td>0.10 or later</td><td><a href="https://github.com/kubernetes-sigs/external-dns#kubernetes-version-compatibility">supported</a></td></tr>
+<tr><th scope="row">AWS Load Balancer Controller</th><td>2.4 or later</td><td><a href="https://kubernetes-sigs.github.io/aws-load-balancer-controller/latest/deploy/installation/">supported</a></td></tr>
+<tr><th scope="row">Velero</th><td>1.8 or later</td><td><a href="https://github.com/velero-io/velero#velero-compatibility-matrix">expected to work</a></td></tr></tbody>
+</table></div>
+
+<h2>How long v1.35 is supported</h2>
+<p>The Kubernetes project patches v1.35 until 28 February 2027. On Amazon EKS standard support ends on 27 March 2027. After that a cluster costs $365 more a month, until AWS upgrades it on 27 March 2028. <a href="https://docs.aws.amazon.com/eks/latest/userguide/kubernetes-versions.html">AWS dates</a></p>
+
+<h2>Have the whole upgrade planned</h2>
+<p>Paste your manifests and your Helm releases, and Shipshape shows what stops working for free. The <a href="../#pack">Upgrade Pack</a> turns that into a plan: every step in order with its command, the version each add-on moves to, and your manifests rewritten.</p>
+<p><a class="button" href="../?from=1.34&amp;to=1.35">Check your cluster for this upgrade</a></p>
+</main>
+<footer class="foot">
+  <nav aria-label="Upgrade notes"><a href="../upgrade/1.33">Kubernetes 1.33</a><a href="../upgrade/1.34">Kubernetes 1.34</a><a href="../upgrade/1.35">Kubernetes 1.35</a><a href="../upgrade/1.36">Kubernetes 1.36</a><a href="../upgrade/1.37">Kubernetes 1.37</a><a href="../upgrade/1.38">Kubernetes 1.38</a><a href="../eks-extended-support">EKS extended support costs</a></nav>
+  <nav aria-label="More"><a href="../terms">Terms</a><a href="../privacy">Privacy</a><a href="mailto:support@shipshapek8s.com">support@shipshapek8s.com</a></nav>
+  <p>Kubernetes and K8s are registered trademarks of The Linux Foundation. Shipshape is not affiliated with it, with AWS, or with the add-ons listed here.</p>
+</footer>
+</body>
+</html>

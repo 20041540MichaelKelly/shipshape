@@ -13,6 +13,11 @@ fails a pull request on blockers.
 
 No dependencies beyond the Go standard library. Nothing leaves your machine.
 
+You can also [check a cluster in your browser](https://shipshapek8s.com). The
+website checks your add-ons as well, and sells an
+[Upgrade Pack](https://shipshapek8s.com/#pack): the whole upgrade as an ordered
+plan, with your manifests rewritten.
+
 **If Shipshape saves you a broken upgrade, please [give it a star ⭐](https://github.com/20041540MichaelKelly/shipshape/stargazers).**
 It is free, open source, and stars are how other teams find it.
 
@@ -135,7 +140,7 @@ it from source with Go.
 
 Every core API removal in the official
 [Deprecated API Migration Guide](https://kubernetes.io/docs/reference/using-api/deprecation-guide/),
-from v1.16 through v1.32, checked against releases up to v1.37, plus the
+from v1.16 through v1.32, checked against releases up to v1.38, plus the
 `v1` Endpoints and ComponentStatus deprecations. When no single API version
 spans the upgrade (FlowSchema from 1.24 to 1.33, for example) it lists the
 steps to take.
@@ -155,6 +160,10 @@ IngressClasses, and reports the line of the field.
 | In-tree `cephfs` and `rbd` volumes | v1.31 | **Breaks**: no CSI migration |
 | In-tree `glusterfs` (v1.26), `flocker`, `quobyte`, `storageos` (v1.25), `scaleIO` (v1.22), `photonPersistentDisk` (v1.16) | as listed | **Breaks** |
 | In-tree `cinder` (v1.26), `awsElasticBlockStore`, `azureDisk` (v1.27), `gcePersistentDisk` (v1.28), `azureFile`, `vsphereVolume` (v1.30), `portworxVolume` (v1.36) | as listed | Notice: works only with the matching CSI driver installed |
+| `TZ=` or `CRON_TZ=` in a CronJob's `spec.schedule` | v1.29 | **Breaks**: the API server refuses to create it. Use `spec.timeZone` |
+| The placeholder `caBundle: Cg==` in a CustomResourceDefinition | v1.31 | **Breaks**: the custom resource is not served until a real certificate replaces it |
+| An autoscaler whose `scaleTargetRef` names no API group | v1.34 | **Breaks**: the API server refuses to create it |
+| IP and CIDR values with leading zeros or host bits, such as `010.0.0.5` or `192.168.0.5/24`, and IPv4-mapped IPv6 ([KEP-4858](https://www.kubernetes.dev/resources/keps/4858/)) | v1.36 | **Breaks**: the API server rejects the object when it is created |
 | Service `spec.externalIPs` ([KEP-5707](https://www.kubernetes.dev/resources/keps/5707/)) | v1.36 | Notice: deprecated; kube-proxy support planned to end from v1.40 at the earliest |
 | Seccomp alpha annotations | v1.25 | Notice: ignored, so the profile is not applied |
 | AppArmor beta annotations | v1.30 | Notice: deprecated in favour of `securityContext.appArmorProfile` |
@@ -203,44 +212,71 @@ apiVersion still contains `{{ }}` are counted as skipped.
 
 | Path | What it is |
 |---|---|
-| `web/index.html` | The website and free in-browser checker. One static file. |
+| `web/` | The website: static files, no build step. |
+| `web/engine.js` | The checker as it runs in the browser. |
+| `web/pack/` | The Upgrade Pack and its add-on tables. [Its own licence](web/pack/LICENSE.txt). |
+| `worker/index.mjs` | Checkout links, the page after paying, and Team licences. A Cloudflare Worker that stores nothing. |
+| `scripts/pages.js` | Writes `web/upgrade/`, `web/eks-extended-support.html` and the sitemap from the tables. |
+| `scripts/releases.js` | Says which add-on and Kubernetes releases the tables are missing. |
 | `cmd/shipshape` | The CLI, also the GitHub Action entry point. |
-| `cmd/shipshape-server` | Licence server: Stripe webhook, Team tokens, signed licences. |
+| `cmd/shipshape-server` | `keygen` makes the key that signs Team licences. The server in it is no longer used: the Worker does its job. |
 | `internal/check` | Parser, rules and reports. |
 | `internal/license` | Signing and verifying licences. |
-| `internal/server` | HTTP handlers and the account store. |
+| `internal/server` | Part of the old server. |
 | `internal/ghcomment` | Pull request comment. |
 | `Dockerfile`, `action.yml` | The GitHub Action. |
-| `server.Dockerfile`, `fly.toml` | Licence server deployment. |
-| `web/_headers` | Security headers for the site on Cloudflare Pages. |
+| `server.Dockerfile`, `fly.toml` | Deployment of the old server. |
+| `web/_headers`, `wrangler.jsonc` | Security headers and settings for Cloudflare. |
 
-## Running the paid plan (for the maintainer)
+## Running the shop (for the maintainer)
 
-```sh
-# 1. Create the signing keys. Commit the public key, keep the private one secret.
-go run ./cmd/shipshape-server keygen
-#    Paste the public key into PublicKey, and your server URL into
-#    DefaultServer, in internal/license/license.go.
+Cloudflare publishes `main` to https://shipshapek8s.com. The buy buttons say
+that checkout is not open until the first two settings below exist, so nobody
+can pay for something that cannot be unlocked.
 
-# 2. Run the server locally.
-export STRIPE_WEBHOOK_SECRET=whsec_...   # from the Stripe webhook endpoint
-export SHIPSHAPE_PRIVATE_KEY=...         # from keygen
-export DATA_FILE=./accounts.json
-go run ./cmd/shipshape-server
+1. **Stripe.** Create a product called Shipshape Upgrade Pack with a one-time
+   price of €99, and a Payment Link for it that redirects to
+   `https://shipshapek8s.com/claim?session_id={CHECKOUT_SESSION_ID}` after
+   payment. Give the link the metadata `shipshape_plan` = `pack`: that keeps
+   earlier purchases working if you replace the link later, for example to change
+   the price. Turn on [Managed Payments](https://docs.stripe.com/payments/managed-payments)
+   first and create the link with it, because it cannot be added to a link later.
+   Stripe is then the seller and handles VAT, receipts and disputes. The product
+   needs the tax code `txcd_10103001`, software as a service for business use.
+2. **Cloudflare.** Workers, shipshape, Settings, Variables and Secrets:
 
-# 3. Deploy it (Fly.io shown; any host that runs a container works).
-fly launch --no-deploy --copy-config
-fly volumes create shipshape_data --size 1 --region lhr
-fly secrets set STRIPE_WEBHOOK_SECRET=whsec_... SHIPSHAPE_PRIVATE_KEY=...
-fly deploy
-```
+   | Name | Type | Value |
+   |---|---|---|
+   | `PACK_CHECKOUT_URL` | Text | The Payment Link |
+   | `STRIPE_API_KEY` | Secret | A key with custom permissions: Read for Checkout Sessions, Payment Links, PaymentIntents, and Charges and Refunds. Nothing else |
+   | `SUPPORT_EMAIL` | Text | Optional, support@shipshapek8s.com if not set |
+   | `TEAM_CHECKOUT_URL` | Text | Only for the Team plan: a Payment Link with a monthly price |
+   | `SHIPSHAPE_PRIVATE_KEY` | Secret | Only for the Team plan. Its Stripe key also has to read Subscriptions, and Bot Fight Mode has to be off, because it stops the CLI from fetching licences. From `go run ./cmd/shipshape-server keygen`. The public key goes into `internal/license/license.go` |
 
-In Stripe: create a recurring price, a Payment Link for it that redirects to
-`https://<your-server>/claim?session_id={CHECKOUT_SESSION_ID}` after payment,
-and a webhook endpoint at `https://<your-server>/stripe/webhook` listening for
-`checkout.session.completed`, `customer.subscription.updated` and
-`customer.subscription.deleted`. Put the Payment Link in `SITE.teamCheckoutUrl`
-in `web/index.html`.
+3. **Test it.** Allow promotion codes on the link, make a code for 100% off that
+   works once, and buy with it. Stripe asks for no card and charges nothing, and
+   the page you land on has to unlock the site.
+4. **Before the first sale**, put your trading name and postal address in
+   `web/terms.html`. EU rules ask sellers for both.
+
+**A buyer lost their link.** Find the payment in Stripe and copy the id that
+starts with `cs_live_` from its `checkout.session.completed` event. Their link is
+`https://shipshapek8s.com/claim?session_id=` followed by that id.
+
+**Refunds.** Refund the payment in Stripe. The buyer's link then stops working.
+A partial refund changes nothing.
+
+Each click on a buy button is one line in the Worker's logs, with the button it
+came from and nothing about the visitor.
+
+GitHub checks once a day that the site is up and that purchases can be unlocked
+(`.github/workflows/watch.yml`), and sends an email when that fails.
+
+**Keep the tables fresh.** The Pack is only worth its price while its add-on
+tables are right. CI runs `node scripts/releases.js` every Monday and fails when
+an add-on or Kubernetes has a release the tables do not know. To update: edit
+`web/pack/data.js` from each project's page, run `node scripts/pages.js`, then
+`node test/pack.js`.
 
 ## Security
 
@@ -260,17 +296,21 @@ go build ./cmd/shipshape
 ```
 
 Rules live in two places that must match: `internal/check/rules.go` and
-`web/index.html`, which runs the same check in the browser. API rules are
+`web/engine.js`, which runs the same check in the browser. API rules are
 `Rules` and `RULES`; field rules are `FieldRules` and `FIELD_RULES`, which
 is strict JSON so `go test` can compare it and print the JSON to paste when
-the two differ. `node test/web-engine.js web/index.html` runs the browser
-engine against the same cases as the Go tests, including the shared
-`test/fields.yaml`.
+the two differ. `node test/web-engine.js` runs the browser engine against the
+same cases as the Go tests, including the shared `test/fields.yaml`.
+`node test/pack.js` tests the Upgrade Pack and `node test/worker.mjs` the
+checkout.
+
+To see the site with its real headers, run `npx wrangler dev`.
 
 When a new Kubernetes release comes out, read its section of the Deprecated
 API Migration Guide, add a `Rule` for each removal (in both files), then raise
 `VerifiedThrough` in `rules.go`, `VERIFIED_THROUGH` and `MAX_VER` in
-`web/index.html`.
+`web/engine.js`. Add its dates and checks to `web/pack/data.js` and its intro to
+`scripts/pages.js`.
 
 ## Licence
 
@@ -278,5 +318,9 @@ Shipshape is free software under the [GNU Affero General Public License v3.0](LI
 You can use, change and share it. If you run a modified version as a network
 service, you must offer its source to that service's users. The optional Team
 plan features in this repository are covered by the same licence.
+
+One directory is not: `web/pack/`, the Upgrade Pack, has
+[its own licence](web/pack/LICENSE.txt). You can read it, but using it for your
+own cluster needs a Pack from https://shipshapek8s.com.
 
 If it helps you, a [star on GitHub](https://github.com/20041540MichaelKelly/shipshape/stargazers) is the best thanks.

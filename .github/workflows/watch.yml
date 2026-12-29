@@ -1,0 +1,35 @@
+name: Watch the site
+# A failed run makes GitHub send an email. It stops by itself when the
+# repository has had no commits for 60 days; GitHub says so by email too.
+on:
+  schedule:
+    - cron: "41 7 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    steps:
+      - name: The site is up, and what is sold can be unlocked
+        run: |
+          ask() { curl -s -o /dev/null -w "$1" --retry 3 --retry-all-errors --max-time 20 "$2"; }
+          # Cloudflare's bot protection may answer a script with a challenge,
+          # which still means that the domain works.
+          home=$(ask '%{http_code} %header{cf-mitigated}' https://shipshapek8s.com/)
+          echo "home: $home"
+          case "$home" in "200 "|"403 challenge") ;; *) exit 1 ;; esac
+          # The same Worker with the same settings, at an address without it.
+          site=https://shipshape.mikelly1988.workers.dev
+          buy=$(ask '%{http_code}' "$site/buy/pack?from=watch")
+          echo "buy: $buy"
+          # 302: checkout is open. The page after paying then answers 404 to an
+          # order that does not exist, and 503 when it cannot ask Stripe.
+          if test "$buy" = 302; then
+            claim=$(ask '%{http_code}' "$site/claim?session_id=cs_live_thisorderdoesnotexist")
+            echo "claim: $claim"
+            test "$claim" = 404
+          else
+            test "$buy" = 503 # not open yet
+          fi

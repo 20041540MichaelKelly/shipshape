@@ -194,3 +194,87 @@ spec:
 		t.Errorf("walker lost its place after the block scalar:\n%s", all)
 	}
 }
+
+func TestInlineListItems(t *testing.T) {
+	src := `apiVersion: v1
+kind: Pod
+metadata: {name: inline}
+spec:
+  volumes:
+  - {name: src, gitRepo: {repository: "https://example.com/a.git"}}
+  containers: [{name: app, image: busybox}]
+`
+	got := strings.Join(summarize(Evaluate(ParseSource(src, "i.yaml"), 35, 36)), "\n")
+	if want := "Pod/inline field/volume-gitrepo Breaks at v1.36 @6"; got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+	var paths []string
+	for _, e := range ParseSource(src, "i.yaml")[0].Entries {
+		paths = append(paths, e.Path+"="+e.Value)
+	}
+	if all := strings.Join(paths, "\n"); !strings.Contains(all, "spec.containers[].image=busybox") {
+		t.Errorf("inline list of mappings not opened:\n%s", all)
+	}
+}
+
+// Values that newer API servers refuse. The same file and list are in
+// test/web-engine.js.
+func TestStricterValidation(t *testing.T) {
+	data, err := os.ReadFile("../../test/stricter.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	res := ParseSource(string(data), "stricter.yaml")
+	want := []string{
+		"CronJob/report field/cron-timezone Breaks at v1.29 @8",
+		"CustomResourceDefinition/things.example.com field/crd-cabundle Breaks at v1.31 @62",
+		"HorizontalPodAutoscaler/inline field/hpa-target-group Breaks at v1.34 @25",
+		"HorizontalPodAutoscaler/rollout field/hpa-target-group Breaks at v1.34 @32",
+		"HorizontalPodAutoscaler/web field/hpa-target-group Breaks at v1.34 @17",
+	}
+	if got := summarize(Evaluate(res, 28, 34)); strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Fatalf("findings:\n%s\n\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	if ev := Evaluate(res, 24, 28); ev.Breaking != 0 {
+		t.Errorf("breaking=%d before v1.29, want 0", ev.Breaking)
+	}
+}
+
+// The same file and list are in test/web-engine.js.
+func TestQuotes(t *testing.T) {
+	data, err := os.ReadFile("../../test/quotes.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	res := ParseSource(string(data), "quotes.yaml")
+	got := map[string]string{}
+	for _, r := range res {
+		for _, e := range r.Entries {
+			got[r.Name+" "+e.Path] = e.Value
+		}
+	}
+	for k, want := range map[string]string{
+		"talker metadata.annotations.note":             `say "hi", then go`,
+		"talker metadata.annotations.other":            "it's, fine",
+		"talker metadata.annotations.plain":            "don't stop",
+		"talker metadata.annotations.after":            "here",
+		"disk metadata.annotations.size":               `5" wide`,
+		"disk metadata.annotations.by":                 "me",
+		"split metadata.annotations.a":                 "b # not a comment",
+		"split metadata.annotations.c":                 "it's",
+		"over-lines metadata.labels.app":               "web",
+		"over-lines spec.type":                         "ClusterIP",
+		"disk spec.containers[].command[]":             `echo "a, b" }`,
+		"disk spec.volumes[].downwardAPI.items[].path": `a 5" disk, old`,
+	} {
+		if got[k] != want {
+			t.Errorf("%s = %q, want %q", k, got[k], want)
+		}
+	}
+	s := strings.Join(summarize(Evaluate(res, 28, 36)), "\n")
+	for _, want := range []string{"Pod/disk field/volume-gitrepo Breaks at v1.36 @12", "Service/over-lines field/strict-ip Breaks at v1.36 @31"} {
+		if !strings.Contains(s, want) {
+			t.Errorf("findings:\n%s\n\nwant:\n%s", s, want)
+		}
+	}
+}
