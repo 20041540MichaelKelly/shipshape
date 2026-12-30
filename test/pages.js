@@ -37,4 +37,11 @@ for (const f of files) {
     if (via) assert(/^[a-z0-9-]{1,30}$/.test(via[1]), `${f}: web/app.js ignores via=${via[1]}`);
   }
 }
+// The pages per release and the one about EKS costs name themselves too, so a
+// sale shows which of them brought the buyer.
+for (const [f, name] of [["eks-extended-support.html", "eks"], ...fs.readdirSync(path.join(web, "upgrade")).map(f => ["upgrade/" + f, "upgrade-" + f.replace(".html", "").replace(".", "-")])]) {
+  const html = fs.readFileSync(path.join(web, f), "utf8"), into = [...html.matchAll(/href="(?:\.\.?\/)(\?[^"#]*)?(#pack)?"/g)].filter(m => m[1] || m[2]);
+  assert.strictEqual(into.length, 3, `${f}: expected two links to the checker and one to the Upgrade Pack`);
+  for (const [link, query = ""] of into) assert.strictEqual((/via=([a-z0-9-]{1,30})$/.exec(query) || [])[1], name, `${f}: ${link} does not say it came from here`);
+}
 console.log(`error pages: ${files.length} checked, all good`);
