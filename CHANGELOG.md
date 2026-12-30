@@ -6,6 +6,16 @@
 
 - Keys and links from Stripe's practice account no longer open checkout or
   unlock anything on the real site.
+- Helm charts that Shipshape has no data for are named as not checked, instead of
+  being left out without a word. That covers Helm releases, Argo CD and Flux.
+- Upgrade plans for Azure AKS need fewer node rollouts: its nodes may run three
+  minor versions behind the control plane, not two. Before a node pool skips a
+  version, the plan has you check that Azure offers it.
+- Upgrade plans for self-managed clusters say to install the new kubeadm before
+  each upgrade, and cover the other control plane nodes and their kubelets.
+- Upgrade plans for Amazon EKS include the command that updates the VPC CNI,
+  CoreDNS and kube-proxy, not only the one that lists their versions.
+- The page says more exactly what the Upgrade Pack does and what it does not.
 - Purchase and licence lookups are limited to 30 a minute for one visitor.
 
 ### Project

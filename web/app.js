@@ -14,6 +14,7 @@ var plural = pack.plural, longDate = pack.longDate;
 function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
 function today() { var d = new Date(), p = function (n) { return (n < 10 ? "0" : "") + n; }; return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()); }
 function money(n) { return "$" + n.toLocaleString("en-US"); }
+function some(list) { return list.length > 8 ? list.slice(0, 7).concat(list.length - 7 + " more") : list; }
 function names(list) { return list.length < 2 ? list.join("") : list.slice(0, -1).join(", ") + " and " + list[list.length - 1]; }
 // Browser storage can be switched off, full or blocked, and none of it matters
 // enough to stop the page.
@@ -43,7 +44,7 @@ function run() {
   var found = pack.findAddons(list, resources), up = t > c;
   now = {
     cur: c, tgt: t, up: up, sources: list, open: isExample || !!licence(),
-    result: evaluate(resources, c, t), whole: evaluate(resources, c, MAX_VER), addons: up ? pack.addonReport(found, c, t) : [],
+    result: evaluate(resources, c, t), whole: evaluate(resources, c, MAX_VER), addons: up ? pack.addonReport(found, c, t) : [], unknown: up ? pack.unknownCharts(list, resources) : [],
     clusters: Math.min(999, Math.max(1, Math.floor(+clusters.value) || 1))
   };
   whole = {};
@@ -91,7 +92,7 @@ function drawVerdict() {
   var none = now.addons.filter(function (a) { return a.status === "none"; }), retired = now.addons.filter(function (a) { return a.status === "retired"; });
   var broken = r.findings.filter(function (f) { return f.status === "broken"; }).map(function (f) { return f.res; }).filter(function (x, i, all) { return all.indexOf(x) === i; }).length;
   if (!now.up) { head = "Pick a release newer than v1." + now.cur; say.push("The release you are upgrading to has to come after the one your cluster runs."); }
-  else if (!now.any) { head = "Nothing to check yet"; say.push(r.templated ? "These " + plural(r.templated, "resource") + " still have template values in them. Run helm template and paste its output." : "Paste manifests or your Helm releases above. Each resource needs an apiVersion and a kind."); }
+  else if (!now.any) { head = "Nothing to check yet"; say.push(now.unknown.length ? "Shipshape has no data for " + names(some(now.unknown)) + ". Paste your manifests to see which of them stop working." : r.templated ? "These " + plural(r.templated, "resource") + " still have template values in them. Run helm template and paste its output." : "Paste manifests or your Helm releases above. Each resource needs an apiVersion and a kind."); }
   else {
     var stops = r.breaking || first.length || none.length;
     cls = stops ? "bad" : r.deprecated || retired.length ? "warn" : "good";
@@ -107,6 +108,7 @@ function drawVerdict() {
   var aside = [];
   if (now.any && r.templated) aside.push("Skipped " + plural(r.templated, "resource") + " that still " + (r.templated === 1 ? "has" : "have") + " template values.");
   if (now.any && r.ignored) aside.push("Left out " + plural(r.ignored, "configuration file") + ", such as a Kustomization, which " + (r.ignored === 1 ? "is" : "are") + " not cluster resources.");
+  if (now.any && now.unknown.length) aside.push("Not checked: " + names(some(now.unknown)) + ". Shipshape has no data for " + (now.unknown.length === 1 ? "this Helm chart." : "these Helm charts."));
   if (now.up) aside = aside.concat(r.caveats);
   box.className = "verdict " + cls;
   box.innerHTML = "<h2>" + esc(head) + "</h2><p>" + esc(say.join(" ")) + "</p>" + aside.map(function (x) { return '<p class="quiet">' + esc(x) + "</p>"; }).join("");
@@ -178,7 +180,7 @@ function drawAddons() {
   $("addons").innerHTML = rows.map(function (a) {
     var tag = ADDON[a.status], with_ = a.status === "move" && a.moves[0].place === "after";
     return '<li><span class="tag ' + (with_ ? "warn" : tag[0]) + '">' + (with_ ? "Moves along" : tag[1]) + "</span><div><h3>" + esc(a.name + (a.version ? " " + a.version : "")) + "</h3><p>" + esc(a.text) + ' <a href="' + esc(a.src) + '">Source</a></p></div></li>';
-  }).join("") || "<li><p>" + (now.up ? (helm.value.trim() ? "None of the Helm releases you pasted is an add-on that Shipshape knows. It knows " : "Paste the output of <code>helm list -A</code> above. Shipshape knows ") + known.length + " add-ons: " + esc(names(known)) + "." : "Pick a newer release first.") + "</p></li>";
+  }).join("") + (now.unknown.length ? '<li><span class="tag note">Not checked</span><div><h3>' + esc(names(some(now.unknown))) + "</h3><p>Shipshape knows " + known.length + " add-ons, and " + (now.unknown.length === 1 ? "this is not one of them. Unless it is your own app, look up on the project's site" : "these are not among them. Skip your own apps, and look up on each project's site") + " which Kubernetes versions it supports.</p></div></li>" : "") || "<li><p>" + (now.up ? (helm.value.trim() ? "Shipshape found no Helm release in what you pasted. " : "") + "Paste the output of <code>helm list -A</code> above. Shipshape knows " + known.length + " add-ons: " + esc(names(known)) + "." : "Pick a newer release first.") + "</p></li>";
   var moving = rows.filter(function (a) { return a.status === "move" || a.status === "none"; }).length;
   $("addonsNext").innerHTML = moving ? 'Which version each one moves to, and before which release, is in <a href="#pack">the Upgrade Pack</a>.' : "";
 }
@@ -197,9 +199,9 @@ function gate(what) {
 function drawPack() {
   var p = now.plan, own = licence(), sheet = $("sheet");
   $("ask").hidden = $("buyRow").hidden = !!own;
-  $("packTitle").textContent = own ? "Your Upgrade Pack" : "Get the whole upgrade planned for you";
+  $("packTitle").textContent = own ? "Your Upgrade Pack" : "Get your upgrade planned for you";
   $("packLede").textContent = own ? "Open until " + longDate(new Date(own.exp * 1000).toISOString().slice(0, 10)) + ". Reference " + own.ref + "."
-    : "Every step in order, with its command. The version each add-on moves to, and when. Your manifests rewritten so they work on both sides of the upgrade. " + (isExample ? "This is the complete Pack for the example cluster." : "This is the start of yours.");
+    : "The steps in order, with the commands for your platform. The version each known add-on moves to, and when. Your manifests rewritten so they work on both sides of the upgrade. " + (isExample ? "This is the complete Pack for the example cluster." : "This is the start of yours.");
   $("tabPlan").setAttribute("aria-selected", String(tab === "plan")); $("tabFiles").setAttribute("aria-selected", String(tab === "files"));
   $("tabPlan").tabIndex = tab === "plan" ? 0 : -1; $("tabFiles").tabIndex = tab === "files" ? 0 : -1;
   sheet.setAttribute("aria-labelledby", tab === "plan" ? "tabPlan" : "tabFiles");

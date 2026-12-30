@@ -190,7 +190,7 @@ metrics-server      kube-system   3         2026-01-02 09:09:09.09 +0000 UTC    
 <section class="band" id="pack" aria-labelledby="packTitle">
   <div class="intro">
     <div>
-      <h2 id="packTitle">Get the whole upgrade planned for you</h2>
+      <h2 id="packTitle">Get your upgrade planned for you</h2>
       <p id="packLede"></p>
     </div>
     <div class="ask" id="ask">
@@ -215,11 +215,11 @@ metrics-server      kube-system   3         2026-01-02 09:09:09.09 +0000 UTC    
       <thead><tr><td></td><th scope="col">Free <small>No account</small></th><th scope="col">Upgrade Pack <small>€99 once, plus VAT</small></th></tr></thead>
       <tbody>
         <tr><th scope="row">Which of your resources stop working, up to v1.38</th><td>Yes</td><td>Yes</td></tr>
-        <tr><th scope="row">Which add-ons have to move, and which have nowhere to go yet</th><td>Yes</td><td>Yes</td></tr>
+        <tr><th scope="row">Which of 15 common add-ons have to move, and which have nowhere to go yet</th><td>Yes</td><td>Yes</td></tr>
         <tr><th scope="row">Command line tool and GitHub Action</th><td>Yes</td><td>Yes</td></tr>
-        <tr><th scope="row">The version each add-on moves to, and before which release</th><td class="no">No</td><td>Yes</td></tr>
-        <tr><th scope="row">Every step in order, with commands for EKS, GKE, AKS or kubeadm</th><td class="no">First part</td><td>Yes</td></tr>
-        <tr><th scope="row">The fewest node rollouts that get you there</th><td class="no">No</td><td>Yes</td></tr>
+        <tr><th scope="row">The version each known add-on moves to, and before which release</th><td class="no">No</td><td>Yes</td></tr>
+        <tr><th scope="row">The steps in order, with commands for EKS, GKE, AKS or kubeadm</th><td class="no">First part</td><td>Yes</td></tr>
+        <tr><th scope="row">The fewest node rollouts the version rules allow</th><td class="no">No</td><td>Yes</td></tr>
         <tr><th scope="row">Your manifests rewritten, not only the <code>apiVersion</code> line</th><td class="no">One resource</td><td>Yes</td></tr>
         <tr><th scope="row">Print it, copy it as Markdown, download the files</th><td class="no">No</td><td>Yes</td></tr>
       </tbody>
@@ -235,9 +235,9 @@ metrics-server      kube-system   3         2026-01-02 09:09:09.09 +0000 UTC    
     <details><summary>Is my YAML sent anywhere?</summary>
       <p>No. The checks and the Upgrade Pack run in your browser, and the page's security policy (<code>connect-src 'none'</code>) stops its scripts from opening any connection. Load the page, turn off your network and it still works.</p></details>
     <details><summary>What should I paste?</summary>
-      <p>The manifests you deploy: plain files, or the output of <code>helm template</code> or <code>kustomize build</code>. Avoid <code>kubectl get -o yaml</code>. A cluster reports objects in its preferred API version, not the one you wrote, so old versions can be missed. <code>helm list -A</code> adds your add-ons.</p></details>
+      <p>The manifests you deploy: plain files, or the output of <code>helm template</code> or <code>kustomize build</code>. Avoid <code>kubectl get -o yaml</code>. A cluster reports objects in its preferred API version, not the one you wrote, so old versions can be missed. <code>helm list -A</code> adds your add-ons. JSON manifests are checked, but only YAML is rewritten.</p></details>
     <details><summary>How do I know the rewritten manifests are right?</summary>
-      <p>You see every change as a diff, and nothing is applied for you. The rewriter was run over 7,071 files from 19 public projects, Argo CD, Cilium and Istio among them. It rewrote 492 manifests and a real v1.38 API server accepted 455. The other 37 were refused for reasons the rewrite had nothing to do with, such as placeholders nobody had filled in. When a change needs your judgement, Shipshape says so and leaves the resource alone. Run <code>kubectl apply --dry-run=server</code> before you merge.</p></details>
+      <p>You see every change as a diff, and nothing is applied for you. The rewriter was run over 7,071 files from 19 public projects, Argo CD, Cilium and Istio among them. Not counting Helm templates that nobody had rendered, 533 different resources in them break between v1.24 and v1.38. It rewrote 461 of those. For the other 72 it says why not, most often because PodSecurityPolicy has no replacement. With the deprecated ones it rewrote 492 in all, and a real v1.38 API server accepted 455. The other 37 were refused for reasons the rewrite had nothing to do with, such as placeholders nobody had filled in. When a change needs your judgement, Shipshape says so and leaves the resource alone. Run <code>kubectl apply --dry-run=server</code> before you merge.</p></details>
     <details><summary>Where does the add-on data come from?</summary>
       <p>From each project's own compatibility page, last checked on <span id="checked"></span>. Each add-on links to its page, and so do the steps that rest on someone else's documentation.</p></details>
     <details><summary>Does it touch my cluster?</summary>
@@ -256,7 +256,8 @@ metrics-server      kube-system   3         2026-01-02 09:09:09.09 +0000 UTC    
   <details>
     <summary>What is checked, and what is not</summary>
     <p>API removals from v1.16 to v1.38, following the Kubernetes Deprecated API Migration Guide. The most recent release to remove a core API was v1.32. Inside each resource: time zones in CronJob schedules, autoscaler targets without an API group, placeholder certificates in custom resource definitions, <code>gitRepo</code> volumes, in-tree volume types, IP and CIDR values that v1.36 rejects, Service <code>externalIPs</code>, seccomp and AppArmor annotations, Endpoints, ComponentStatus, and Ingress NGINX annotations and classes. Kustomization, kubeconfig and component config files are recognised and left out of the counts.</p>
-    <p>Not checked: custom resources from operators, alpha APIs, beta APIs that a cluster serves only when asked to, and objects already in a live cluster.</p>
+    <p>Add-ons: cert-manager, Istio, Argo CD, Cilium, Karpenter, KEDA, Kyverno, Ingress NGINX, Cluster Autoscaler, External Secrets Operator, kube-state-metrics, Metrics Server, ExternalDNS, AWS Load Balancer Controller and Velero.</p>
+    <p>Not checked: any other add-on, custom resources from operators, alpha APIs, beta APIs that a cluster serves only when asked to, and objects already in a live cluster.</p>
   </details>
   <p>The checker is open source under the AGPL-3.0. Kubernetes and K8s are registered trademarks of The Linux Foundation. Shipshape is not affiliated with it, or with the add-ons it checks.</p>
 </footer>
