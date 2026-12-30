@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Kubernetes 1.33 upgrade: what breaks, and which add-on versions run on it</title>
-<meta name="description" content="No API version goes away in v1.33, so most manifests keep working. The work is on the nodes: from this release on AWS publishes no Amazon Linux 2 images. The old Endpoints API also starts to warn.">
+<meta name="description" content="No API version that clusters serve by default goes away in v1.33, so most manifests keep working. The work is on the nodes: from this release on AWS publishes no Amazon Linux 2 images. The old Endpoints API also starts to warn.">
 <link rel="canonical" href="https://shipshapek8s.com/upgrade/1.33">
 <meta property="og:title" content="Kubernetes 1.33 upgrade: what breaks, and which add-on versions run on it">
-<meta property="og:description" content="No API version goes away in v1.33, so most manifests keep working. The work is on the nodes: from this release on AWS publishes no Amazon Linux 2 images. The old Endpoints API also starts to warn.">
+<meta property="og:description" content="No API version that clusters serve by default goes away in v1.33, so most manifests keep working. The work is on the nodes: from this release on AWS publishes no Amazon Linux 2 images. The old Endpoints API also starts to warn.">
 <meta property="og:image" content="https://shipshapek8s.com/card.png">
 <meta property="og:url" content="https://shipshapek8s.com/upgrade/1.33">
 <meta name="twitter:card" content="summary_large_image">
@@ -24,12 +24,12 @@
 </header>
 <main class="text">
 <h1>Upgrading to Kubernetes 1.33</h1>
-<p class="lede">No API version goes away in v1.33, so most manifests keep working. The work is on the nodes: from this release on AWS publishes no Amazon Linux 2 images. The old Endpoints API also starts to warn.</p>
+<p class="lede">No API version that clusters serve by default goes away in v1.33, so most manifests keep working. The work is on the nodes: from this release on AWS publishes no Amazon Linux 2 images. The old Endpoints API also starts to warn.</p>
 <p><a class="button" href="../?from=1.32&amp;to=1.33&amp;via=upgrade-1-33">Check your cluster for this upgrade</a></p>
 <p class="quiet">Free, and it runs in your browser. Your YAML is never uploaded.</p>
 
 <h2>What stops working in your manifests</h2>
-<p>Nothing that Shipshape knows of. v1.33 removes no API version. The last release that did was v1.32.</p>
+<p>Nothing that Shipshape knows of. v1.33 removes no API version that clusters serve by default. The last release that did was v1.32.</p>
 
 <h2>What to check on the cluster</h2>
 <ul class="notes"><li><h3>Move node groups off Amazon Linux 2</h3><p>AWS publishes no Amazon Linux 2 images for v1.33 or later. Use Amazon Linux 2023 or Bottlerocket. User data and bootstrap arguments differ, so test a new node group first. <a href="https://docs.aws.amazon.com/eks/latest/userguide/kubernetes-versions-extended.html">Source</a></p></li><li><h3>Look for scripts and controllers that read Endpoints</h3><p>The v1 Endpoints API is deprecated from v1.33 and returns a warning. It still works. Move readers to EndpointSlice, which also lists dual-stack addresses. <a href="https://kubernetes.io/blog/2025/04/24/endpoints-deprecation/">Source</a></p></li></ul>

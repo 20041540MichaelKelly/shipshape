@@ -1,5 +1,24 @@
 # Changelog
 
+## v1.2.4
+
+### Checks
+
+- Beta versions that a cluster serves only where someone switched them on are now
+  reported when a release drops them: ValidatingAdmissionPolicy and its binding
+  (v1.34), VolumeAttributesClass, ServiceCIDR and IPAddress (v1.37), and the device
+  claims of `resource.k8s.io/v1beta1` (v1.38). Shipshape used to call them ready.
+- Custom resources, and alpha or beta versions without a rule, are counted as not
+  checked. They used to count as ready. JSON reports have a new field for them,
+  `summary.notChecked`.
+- A document that is indented as a whole is read like any other. Only its API version
+  was looked at before, not the fields inside, and it was not counted.
+
+### Website
+
+- The result says how many of your resources were not checked.
+- The pages about v1.34, v1.37 and v1.38 name the beta versions those releases drop.
+
 ## v1.2.3
 
 ### Reports

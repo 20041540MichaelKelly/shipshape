@@ -145,9 +145,27 @@ assert(!q.includes("args[].volumes"));
 assert(q.includes("metadata.annotations.outer.container.seccomp.security.alpha.kubernetes.io/a"));
 assert(q.includes("spec.containers[].name"));
 
+// Beta versions a cluster serves only where someone switched them on, and what
+// no rule can vouch for: counted as not checked, never as ready.
+const optional = E.parseSource(fs.readFileSync(path.join(__dirname, "optional.yaml"), "utf8"), "o.yaml");
+ev = E.evaluate(optional, 34, 38);
+assert.deepStrictEqual(ev.findings.map(f => `${f.res.kind}/${f.res.name} ${E.label(f)} ${f.repl} ${f.auto}`).sort(), [
+  "ResourceClaim/gpu Breaks at v1.38 resource.k8s.io/v1 false",
+  "ServiceCIDR/extra Breaks at v1.37 networking.k8s.io/v1 true",
+  "ValidatingAdmissionPolicyBinding/replicas Already not served on v1.34+ admissionregistration.k8s.io/v1 true",
+  "VolumeAttributesClass/fast Breaks at v1.37 storage.k8s.io/v1 true",
+]);
+assert.deepStrictEqual([ev.scanned, ev.breaking, ev.unchecked, ev.ready], [8, 4, 3, 1]);
+assert(E.markdownReport(ev, 34, 38).includes("- Not checked (custom resources, and alpha or beta versions): 3\n"));
+
+// A document that is indented as a whole, and a list at the top of a file.
+ev = E.evaluate(E.parseSource(fs.readFileSync(path.join(__dirname, "indented.yaml"), "utf8"), "i.yaml"), 34, 38);
+assert.deepStrictEqual([ev.scanned, ev.breaking, ev.ready], [3, 2, 1]);
+assert(ev.findings.every(f => f.rule === "strict-cidr" && !f.res.nested));
+
 // The bundled example must still give the published numbers.
 const html = fs.readFileSync(path.join(__dirname, "../web/index.html"), "utf8");
 const exText = html.match(/<textarea id="src"[^>]*>\n?([\s\S]*?)<\/textarea>/)[1].replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
 ev = E.evaluate(E.parseSource(exText, "pasted.yaml"), 34, 37);
-assert.deepStrictEqual([ev.scanned, ev.breaking, ev.deprecated, ev.ready], [6, 2, 2, 2]);
+assert.deepStrictEqual([ev.scanned, ev.breaking, ev.deprecated, ev.ready, ev.unchecked], [6, 2, 2, 2, 0]);
 console.log("web engine: all checks passed");

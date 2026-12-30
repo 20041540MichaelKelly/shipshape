@@ -124,11 +124,12 @@ function drawVerdict() {
   if (!now.up) { head = "Pick a release newer than v1." + now.cur; say.push("The release you are upgrading to has to come after the one your cluster runs."); }
   else if (!now.any) { head = "Nothing to check yet"; say.push(now.unknown.length ? "Shipshape has no data for " + names(some(now.unknown)) + ". Paste your manifests to see which of them stop working." : r.templated ? "These " + plural(r.templated, "resource") + " still have template values in them. Run helm template and paste its output." : "Paste manifests or your Helm releases above. Each resource needs an apiVersion and a kind."); }
   else {
-    var stops = r.breaking || first.length || none.length;
+    var stops = r.breaking || first.length || none.length, judged = r.scanned - r.unchecked, blank = !judged && !r.findings.length && !now.addons.length;
     cls = stops ? "bad" : r.deprecated || retired.length ? "warn" : "good";
-    head = stops ? "Not ready for v1." + t : cls === "warn" ? "Ready for v1." + t + ", with loose ends" : "Ready for v1." + t;
-    if (r.breaking) say.push(r.breaking + " of " + plural(r.scanned, "resource") + (r.breaking === 1 ? " stops" : " stop") + " working on the way." + (broken ? " " + (broken === r.breaking ? "That is already true on v1." : broken + " already " + (broken === 1 ? "fails" : "fail") + " on v1.") + now.cur + "." : ""));
-    else if (r.scanned) say.push(r.scanned === 1 ? "Your resource keeps working." : "All " + r.scanned + " resources keep working.");
+    if (blank) cls = "";
+    head = blank ? "Nothing here that Shipshape checks" : stops ? "Not ready for v1." + t : cls === "warn" ? "Ready for v1." + t + ", with loose ends" : "Ready for v1." + t;
+    if (r.breaking) say.push((r.breaking > r.scanned ? plural(r.breaking, "nested resource") : r.breaking + " of " + plural(r.scanned, "resource")) + (r.breaking === 1 ? " stops" : " stop") + " working on the way." + (broken ? " " + (broken === r.breaking ? "That is already true on v1." : broken + " already " + (broken === 1 ? "fails" : "fail") + " on v1.") + now.cur + "." : ""));
+    else if (judged > 0) say.push(r.unchecked ? plural(judged, "resource") + " that Shipshape checks " + (judged === 1 ? "keeps" : "keep") + " working." : judged === 1 ? "Your resource keeps working." : "All " + judged + " resources keep working.");
     if (first.length) say.push(names(first.map(function (a) { return a.name; })) + (first.length === 1 ? " has" : " have") + " to be upgraded first.");
     if (none.length) say.push(names(none.map(function (a) { return a.name; })) + (none.length === 1 ? " has" : " have") + " no version for v1." + t + " yet.");
     if (along.length) say.push(names(along.map(function (a) { return a.name; })) + (along.length === 1 ? " moves" : " move") + " along with the cluster.");
@@ -136,6 +137,7 @@ function drawVerdict() {
     if (!stops && r.deprecated) say.push(plural(r.deprecated, "resource") + (r.deprecated === 1 ? " uses" : " use") + " something deprecated.");
   }
   var aside = [];
+  if (now.any && r.unchecked) aside.push("Not checked: " + plural(r.unchecked, "resource") + " that " + (r.unchecked === 1 ? "is custom or uses" : "are custom or use") + " an alpha or beta version.");
   if (now.any && r.templated) aside.push("Skipped " + plural(r.templated, "resource") + " that still " + (r.templated === 1 ? "has" : "have") + " template values.");
   if (now.any && r.ignored) aside.push("Left out " + plural(r.ignored, "configuration file") + ", such as a Kustomization, which " + (r.ignored === 1 ? "is" : "are") + " not cluster resources.");
   if (now.any && now.unknown.length) aside.push("Not checked: " + names(some(now.unknown)) + ". Shipshape has no data for " + (now.unknown.length === 1 ? "this Helm chart." : "these Helm charts."));
@@ -188,7 +190,7 @@ function drawFindings() {
   }).join("");
   var more = showAll(r.findings, "findings");
   if (more) list.insertAdjacentHTML("beforeend", "<li>" + more + "</li>");
-  if (!r.findings.length) list.innerHTML = "<li><p>" + (r.scanned ? "Nothing in your manifests is removed, deprecated or rejected on the way to v1." + now.tgt + "." : "Paste your manifests to see which of them stop working.") + "</p></li>";
+  if (!r.findings.length) list.innerHTML = "<li><p>" + (r.scanned > r.unchecked ? "Nothing that Shipshape checks in your manifests is removed, deprecated or rejected on the way to v1." + now.tgt + "." : r.scanned ? "Your manifests hold only custom resources, or alpha and beta versions. Shipshape does not check those." : "Paste your manifests to see which of them stop working.") + "</p></li>";
   var autos = r.findings.some(function (f) { return f.auto; });
   $("btnReport").disabled = !now.any;
   $("btnFix").hidden = !autos;

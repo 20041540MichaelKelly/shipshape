@@ -48,6 +48,7 @@ type Result struct {
 	Breaking   int
 	Deprecated int
 	Ready      int
+	Unchecked  int // custom resources, and alpha or beta versions without a rule
 	Templated  int
 	Ignored    int      // configuration files that are not cluster resources
 	Caveats    []string // what the rules cannot vouch for on this upgrade
@@ -155,6 +156,8 @@ func Evaluate(resources []Resource, cur, tgt int) Result {
 			} else {
 				res.Deprecated++
 			}
+		} else if !Judged(r.APIVersion) {
+			res.Unchecked++
 		}
 	}
 	sort.SliceStable(res.Findings, func(a, b int) bool {
@@ -164,7 +167,7 @@ func Evaluate(resources []Resource, cur, tgt int) Result {
 		}
 		return fa.Removed < fb.Removed
 	})
-	if res.Ready = res.Scanned - flagged; res.Ready < 0 {
+	if res.Ready = res.Scanned - flagged - res.Unchecked; res.Ready < 0 {
 		res.Ready = 0
 	}
 	return res

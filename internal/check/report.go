@@ -26,10 +26,16 @@ func (res Result) Verdict(cur, tgt int) string {
 	switch {
 	case res.Scanned == 0 && len(res.Findings) == 0:
 		return "No Kubernetes resources found to check."
+	case res.Breaking > res.Scanned: // resources kept inside another file, such as Helm values
+		return fmt.Sprintf("Not ready for v1.%d: %d nested resource(s) use an API or feature that v1.%d no longer supports.", tgt, res.Breaking, tgt)
 	case res.Breaking > 0:
 		return fmt.Sprintf("Not ready for v1.%d: %d of %d resources use an API or feature that v1.%d no longer supports.", tgt, res.Breaking, res.Scanned, tgt)
+	case res.Unchecked > 0 && res.Unchecked == res.Scanned:
+		return fmt.Sprintf("Nothing to say about v1.%d: Shipshape checks none of these %d resource(s).", tgt, res.Scanned)
 	case res.Deprecated > 0:
 		return fmt.Sprintf("Ready for v1.%d, with %d deprecation(s) to plan for.", tgt, res.Deprecated)
+	case res.Unchecked > 0:
+		return fmt.Sprintf("Ready for v1.%d: all %d resources that Shipshape checks use API versions it still serves.", tgt, res.Ready)
 	}
 	return fmt.Sprintf("Ready for v1.%d: all %d resources use API versions it still serves.", tgt, res.Scanned)
 }
@@ -42,6 +48,9 @@ func Text(res Result, cur, tgt int) string {
 		fmt.Fprintf(&b, "note: %s\n", c)
 	}
 	fmt.Fprintf(&b, "scanned %d | break %d | deprecated %d | ready %d\n", res.Scanned, res.Breaking, res.Deprecated, res.Ready)
+	if res.Unchecked > 0 {
+		fmt.Fprintf(&b, "not checked: %d resource(s) that are custom, or use an alpha or beta version\n", res.Unchecked)
+	}
 	if res.Templated > 0 {
 		fmt.Fprintf(&b, "skipped %d resource(s) with unrendered template values (run helm template first)\n", res.Templated)
 	}
@@ -99,6 +108,9 @@ func Markdown(res Result, cur, tgt int) string {
 		fmt.Fprintf(&b, "> **Note:** %s\n\n", c)
 	}
 	fmt.Fprintf(&b, "- Resources scanned: %d\n- Break on upgrade: %d\n- Deprecated: %d\n- Ready: %d\n", res.Scanned, res.Breaking, res.Deprecated, res.Ready)
+	if res.Unchecked > 0 {
+		fmt.Fprintf(&b, "- Not checked (custom resources, and alpha or beta versions): %d\n", res.Unchecked)
+	}
 	if res.Templated > 0 {
 		fmt.Fprintf(&b, "- Skipped (unrendered template values): %d\n", res.Templated)
 	}
@@ -278,6 +290,7 @@ func JSON(res Result, cur, tgt int) (string, error) {
 		Breaking   int `json:"breaking"`
 		Deprecated int `json:"deprecated"`
 		Ready      int `json:"ready"`
+		NotChecked int `json:"notChecked"`
 		Skipped    int `json:"skippedTemplated"`
 		Ignored    int `json:"ignoredConfigFiles"`
 	}
@@ -296,7 +309,7 @@ func JSON(res Result, cur, tgt int) (string, error) {
 		Target:        fmt.Sprintf("1.%d", tgt),
 		Ready:         res.Breaking == 0,
 		Verdict:       res.Verdict(cur, tgt),
-		Summary:       summary{res.Scanned, res.Breaking, res.Deprecated, res.Ready, res.Templated, res.Ignored},
+		Summary:       summary{res.Scanned, res.Breaking, res.Deprecated, res.Ready, res.Unchecked, res.Templated, res.Ignored},
 		Caveats:       append([]string{}, res.Caveats...),
 		Findings:      []finding{},
 	}

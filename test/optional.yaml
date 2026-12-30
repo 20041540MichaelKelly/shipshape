@@ -1,0 +1,44 @@
+# Beta versions that a cluster serves only where someone switched them on, and
+# things no rule can vouch for. Read by the Go tests and by test/web-engine.js.
+apiVersion: resource.k8s.io/v1beta1
+kind: ResourceClaim
+metadata: {name: gpu}
+spec:
+  devices:
+    requests:
+    - name: gpu
+      deviceClassName: gpu.example.com
+---
+apiVersion: storage.k8s.io/v1beta1
+kind: VolumeAttributesClass
+metadata: {name: fast}
+driverName: pd.csi.storage.gke.io
+parameters: {iops: "4000"}
+---
+apiVersion: networking.k8s.io/v1beta1
+kind: ServiceCIDR
+metadata: {name: extra}
+spec: {cidrs: [10.97.0.0/24]}
+---
+apiVersion: admissionregistration.k8s.io/v1beta1
+kind: ValidatingAdmissionPolicyBinding
+metadata: {name: replicas}
+spec: {policyName: replicas, validationActions: [Deny]}
+---
+# No release has dropped this version yet.
+apiVersion: resource.k8s.io/v1beta2
+kind: DeviceClass
+metadata: {name: gpu.example.com}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata: {name: shop}
+spec: {secretName: shop-tls, issuerRef: {name: ca}, dnsNames: [shop.example.com]}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata: {name: edge}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: plain}

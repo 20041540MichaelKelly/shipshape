@@ -38,7 +38,8 @@ const (
 	hpaNotes        = "targetAverageUtilization becomes target.averageUtilization with target.type: Utilization."
 )
 
-// Rules lists every core API removal from v1.16 through v1.32.
+// Rules lists the API versions that Kubernetes itself stopped serving from v1.16 on.
+// The last one that clusters served by default went in v1.32.
 var Rules = []Rule{
 	// v1.16
 	{"extensions/v1beta1", []string{"NetworkPolicy"}, 16, "networking.k8s.io/v1", 8, "", false},
@@ -87,6 +88,37 @@ var Rules = []Rule{
 	{"flowcontrol.apiserver.k8s.io/v1beta2", []string{"FlowSchema", "PriorityLevelConfiguration"}, 29, "flowcontrol.apiserver.k8s.io/v1beta3", 26, "spec.limited.assuredConcurrencyShares is renamed spec.limited.nominalConcurrencyShares.", true},
 	// v1.32
 	{"flowcontrol.apiserver.k8s.io/v1beta3", []string{"FlowSchema", "PriorityLevelConfiguration"}, 32, "flowcontrol.apiserver.k8s.io/v1", 29, "nominalConcurrencyShares defaults to 30 only when unset. An explicit 0 now stays 0.", true},
+	// Beta versions that a cluster serves only where someone switched them on. The
+	// dates are those in Kubernetes' own source (zz_generated.prerelease-lifecycle.go).
+	{"admissionregistration.k8s.io/v1beta1", []string{"ValidatingAdmissionPolicy", "ValidatingAdmissionPolicyBinding"}, 34, "admissionregistration.k8s.io/v1", 30, "Only the apiVersion changes. A cluster serves this beta version only where someone switched it on.", false},
+	{"networking.k8s.io/v1beta1", []string{"IPAddress", "ServiceCIDR"}, 37, "networking.k8s.io/v1", 33, "Only the apiVersion changes. A cluster serves this beta version only where someone switched it on.", false},
+	{"storage.k8s.io/v1beta1", []string{"VolumeAttributesClass"}, 37, "storage.k8s.io/v1", 34, "Only the apiVersion changes. A cluster serves this beta version only where someone switched it on.", false},
+	{"resource.k8s.io/v1beta1", []string{"DeviceClass"}, 38, "resource.k8s.io/v1", 34, "Only the apiVersion changes. A cluster serves this beta version only where someone switched it on.", false},
+	{"resource.k8s.io/v1beta1", []string{"ResourceClaim", "ResourceClaimTemplate"}, 38, "resource.k8s.io/v1", 34, "In v1 the fields of a request, such as deviceClassName and selectors, move into a block named exactly. A list under firstAvailable stays as it is. A cluster serves the beta version only where someone switched it on.", true},
+	{"resource.k8s.io/v1beta1", []string{"ResourceSlice"}, 38, "resource.k8s.io/v1", 34, "In v1 the attributes and capacity of a device are no longer inside a block named basic. Drivers write this object, so update the driver. A cluster serves the beta version only where someone switched it on.", true},
+}
+
+// Judged says whether the rules can vouch for an apiVersion they have no rule
+// for: a stable version from Kubernetes itself. Custom resources are up to the
+// operator that brings them. Alpha and beta versions can go in any release, and
+// since v1.24 a cluster serves new ones only where someone switched them on.
+func Judged(apiVersion string) bool {
+	group, version, ok := strings.Cut(apiVersion, "/")
+	if !ok {
+		group, version = "", apiVersion
+	}
+	return builtIn[group] && !strings.Contains(version, "alpha") && !strings.Contains(version, "beta")
+}
+
+var builtIn = map[string]bool{
+	"": true, "apps": true, "batch": true,
+	"autoscaling": true, "policy": true, "extensions": true,
+	"admissionregistration.k8s.io": true, "apiextensions.k8s.io": true, "apiregistration.k8s.io": true,
+	"authentication.k8s.io": true, "authorization.k8s.io": true, "certificates.k8s.io": true,
+	"coordination.k8s.io": true, "discovery.k8s.io": true, "events.k8s.io": true,
+	"flowcontrol.apiserver.k8s.io": true, "networking.k8s.io": true, "node.k8s.io": true,
+	"rbac.authorization.k8s.io": true, "resource.k8s.io": true, "scheduling.k8s.io": true,
+	"storage.k8s.io": true, "storagemigration.k8s.io": true,
 }
 
 // Deprecations lists APIs that warn but are still served.

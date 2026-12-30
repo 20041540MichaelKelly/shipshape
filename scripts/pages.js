@@ -13,14 +13,14 @@ const { REMOVED, REFUSED, tested } = require("./removed.js");
 const SITE = "https://shipshapek8s.com/";
 
 const INTRO = {
-  33: "No API version goes away in v1.33, so most manifests keep working. The work is on the nodes: from this release on AWS publishes no Amazon Linux 2 images. The old Endpoints API also starts to warn.",
-  34: "v1.34 removes no API version, but it refuses to create an autoscaler that does not say which API group its target is in. It is also a poor place to stop: its last patch came out in October 2026, and on Amazon EKS it already costs extra. Pass through it on the way to v1.35.",
+  33: "No API version that clusters serve by default goes away in v1.33, so most manifests keep working. The work is on the nodes: from this release on AWS publishes no Amazon Linux 2 images. The old Endpoints API also starts to warn.",
+  34: "v1.34 removes no API version that clusters serve by default, but it refuses to create an autoscaler that does not say which API group its target is in. It is also a poor place to stop: its last patch came out in October 2026, and on Amazon EKS it already costs extra. Pass through it on the way to v1.35.",
   35: "Manifests that work on v1.34 keep working on v1.35. Nodes are another matter: the kubelet no longer starts on a machine that uses cgroup v1.",
   36: "v1.36 is the one that breaks manifests. It rejects IP and CIDR values that older releases let through, and pods with a gitRepo volume no longer start.",
-  37: "Manifests that work on v1.36 keep working on v1.37. The surprises are in the kubelet and in monitoring: old flags that stop it from starting, and three metrics that disappear without an error.",
-  38: "v1.38 came out on 16 December 2026. It removes no API version, but it makes the strict check on IP and CIDR values permanent, deletes old feature gates and rejects oversized login signing keys."
+  37: "Manifests that work on v1.36 keep working on v1.37, unless they use the beta version of VolumeAttributesClass or ServiceCIDR. The surprises are in the kubelet and in monitoring: old flags that stop it from starting, and three metrics that disappear without an error.",
+  38: "v1.38 came out on 16 December 2026. It drops the beta version of device claims, makes the strict check on IP and CIDR values permanent, deletes old feature gates and rejects oversized login signing keys."
 };
-const RELEASES = Object.keys(INTRO).map(Number), LAST_API = Math.max(...E.RULES.map(r => r.removed));
+const RELEASES = Object.keys(INTRO).map(Number), LAST_API = Math.max(...E.RULES.filter(r => !r.optional).map(r => r.removed));
 
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 const date = S.longDate, money = n => "$" + n.toLocaleString("en-US"), eks = D.eks, extra = Math.round((eks.extended - eks.standard) * eks.hoursPerMonth);
@@ -93,7 +93,7 @@ function release(n) {
 <p class="quiet">Free, and it runs in your browser. Your YAML is never uploaded.</p>
 
 <h2>What stops working in your manifests</h2>
-${broken.length || apis.length ? `<ul class="notes">${apis.map(r => `<li><h3>${esc(r.av)} ${esc(r.kinds.join(", "))}</h3><p>${esc(r.notes)}</p></li>`).join("")}${broken.map(item).join("")}</ul>` : `<p>Nothing that Shipshape knows of. v1.${n} removes no API version. The last release that did was v1.${LAST_API}.</p>`}
+${broken.length || apis.length ? `<ul class="notes">${apis.map(r => `<li><h3>${esc(r.av)} ${esc(r.kinds.join(", "))}</h3><p>${r.repl ? `Use <code>${esc(r.repl)}</code>. ` : ""}${esc(r.notes)}</p></li>`).join("")}${broken.map(item).join("")}</ul>` : `<p>Nothing that Shipshape knows of. v1.${n} removes no API version that clusters serve by default. The last release that did was v1.${LAST_API}.</p>`}
 ${warned.length ? `<h2>What starts to warn</h2>\n<ul class="notes">${warned.map(item).join("")}</ul>` : ""}
 ${checks.length ? `<h2>What to check on the cluster</h2>
 <ul class="notes">${checks.map(c => `<li><h3>${esc(c.title)}</h3><p>${esc(c.id === "strict-ip-live" ? "Values that come from Terraform, Helm values or a controller need the same look as your manifests: no leading zeros, and no host bits such as 192.168.0.5/24." : c.text)} ${src(c.src)}</p></li>`).join("")}</ul>` : ""}
@@ -243,7 +243,7 @@ function errors() {
   return page({
     file: "errors",
     title: "Errors after a Kubernetes upgrade, and how to fix them",
-    description: "Every API version Kubernetes has removed since v1.16 and what to use instead, plus the values newer releases refuse. Each with the error, the fix and an example.",
+    description: "The API versions Kubernetes has removed since v1.16 and what to use instead, plus the values newer releases refuse. Each with the error, the fix and an example.",
     body: up => `
 <h1>Errors after a Kubernetes upgrade, and how to fix them</h1>
 <p class="lede">The manifest did not change, the cluster did. Either the API version in the file is gone, or a value in it is no longer allowed.</p>
@@ -254,11 +254,11 @@ function errors() {
 <ul class="notes">${REFUSED.map(e => `<li><h3><a href="${up}errors/${name(e)}">${esc(e.title)}</a></h3><p>${esc(e.lede)}</p></li>`).join("")}</ul>
 
 <h2>No matches for kind: API versions that are gone</h2>
-<p>These are all the versions that Kubernetes has removed from its own API since v1.16. The last one went in v1.${LAST_API}. ${src("https://kubernetes.io/docs/reference/using-api/deprecation-guide/")}</p>
+<p>These are the stable and beta versions that Kubernetes has removed from its own API since v1.16. The last one that clusters served by default went in v1.${LAST_API}. ${src("https://kubernetes.io/docs/reference/using-api/deprecation-guide/")}</p>
 <ul class="notes">${groups.map(g => { const e = entry(g), label = esc(g.kinds.join(", ")); return `<li><h3>${e ? `<a href="${up}errors/${name(e)}">${label}</a>` : label}</h3><p>${and(g.rules.map(r => own(r, e) ? `<a href="${up}errors/${name(own(r, e))}"><code>${esc(r.av)}</code></a> (gone since v1.${r.removed})` : `<code>${esc(r.av)}</code> (gone since v1.${r.removed})`))}. ${end(g) ? `Use <code>${esc(end(g))}</code>.` : "Nothing replaces it: use Pod Security Admission or a policy engine."}</p></li>`; }).join("\n")}</ul>
 
 <h2>What if the kind is not in this list?</h2>
-<p>Then it does not belong to Kubernetes itself, and the hint in the error is right: the operator that defines it is not installed, or it moved to a newer version of its own. Look at which versions the cluster knows:</p>
+<p>Then it is an alpha version, which can go in any release, or it does not belong to Kubernetes itself. In that case the hint in the error is right: the operator that defines it is not installed, or it moved to a newer version of its own. Look at which versions the cluster knows:</p>
 <pre class="said">kubectl api-resources | grep -i KIND</pre>`
   });
 }
