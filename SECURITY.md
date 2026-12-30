@@ -17,13 +17,26 @@ connection. Text from manifests is escaped before it is shown.
 **Checkout.** `worker/index.mjs` handles the only paths that are not static
 files.
 
-- It stores nothing. Whether something was paid is asked from Stripe each time,
-  with a key that can only read.
+- Whether something was paid is asked from Stripe, with a key that can only read,
+  when an unlock link is opened and then once a day in each browser. The only
+  thing stored is how many browsers each link has opened.
 - Only purchases made through Shipshape's own Payment Links unlock anything, and
   checkout does not open unless purchases can be unlocked.
 - The page after paying shows no customer details, is never cached and sends no
   referrer. Request addresses are not logged, because a claim address unlocks a
   purchase.
+
+**The Upgrade Pack.** Its code is not in this repository and not among the site's
+files, so there is nothing to unlock in the page.
+
+- It is in a second Worker with no address of its own. The site's Worker sends it
+  only to a browser whose cookie proves a paid order.
+- That cookie is signed and out of reach of scripts. A changed or made-up one is
+  worth nothing: the order in it is then checked with Stripe.
+- One unlock link opens 50 browsers. A refund, or closing the link, locks them
+  again within a day.
+- It still runs in the buyer's browser, so what they paste is never uploaded. That
+  also means a buyer can keep a copy. Each copy names the order it was sent to.
 
 **CLI and GitHub Action.** Files in a pull request are treated as untrusted:
 
@@ -60,7 +73,12 @@ files.
 - `STRIPE_API_KEY`: a key with read access to Checkout Sessions, Payment Links,
   PaymentIntents and Charges, for the Team plan Subscriptions, and nothing else. Keep it only in Cloudflare
   as a secret. To rotate, make a new one in Stripe, replace it, then delete the
-  old one.
+  old one. The unlock cookies are signed with it too, so every browser is then
+  checked with Stripe once more, and nobody has to do anything.
+- The private repository and the Worker `shipshape-pack`, which hold what is
+  sold. That Worker must never get a route or a workers.dev address.
+- The GitHub and Cloudflare accounts. Whoever can merge to `main` can change the
+  site. Use two-step sign-in on both.
 - `SHIPSHAPE_PRIVATE_KEY`: anyone holding it can mint Team tokens and licences.
   Keep it only in Cloudflare as a secret. To rotate, run `keygen`, set the new
   private key and release a CLI with the new public key.

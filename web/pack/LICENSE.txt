@@ -2,18 +2,21 @@ Shipshape Upgrade Pack licence
 
 Copyright (c) 2026 Michael Kelly. All rights reserved.
 
-The files in this directory are not part of the AGPL-3.0 licence that covers
-the rest of the Shipshape repository.
+This licence covers the Upgrade Pack, which https://shipshapek8s.com sends to the
+browsers of people who bought it (/pack/pack.js), and the files in the directory
+web/pack of the Shipshape repository. None of it is part of the AGPL-3.0 licence
+that covers the rest of that repository.
 
-You may read them, run them on https://shipshapek8s.com, and run the
-repository's tests on them.
+The files in web/pack: you may read them, run them on https://shipshapek8s.com,
+and run the repository's tests on them.
 
-To use the Upgrade Pack's output for a cluster of your own you need an Upgrade
-Pack, sold at https://shipshapek8s.com. It covers every cluster of one company
-for 12 months. Plans and manifests you produce in that time are yours to keep
-and use for as long as you like.
+The Upgrade Pack: you need to have bought it at https://shipshapek8s.com. It then
+covers every cluster of one company for 12 months, in up to 50 browsers. Plans
+and manifests you produce in that time are yours to keep and use for as long as
+you like. The copy your browser receives names your order. You may not publish
+it or pass it on.
 
-You may not host these files for others, sell them, or include them in another
+You may not host any of this for others, sell it, or include it in another
 product without written permission.
 
 The software is provided "as is", without warranty of any kind. The terms at

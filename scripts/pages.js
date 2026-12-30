@@ -7,7 +7,7 @@
 //
 // For a new release: add its intro below and its link to web/index.html.
 const fs = require("fs"), path = require("path"), web = path.join(__dirname, "../web");
-const E = require("../web/engine.js"), D = require("../web/pack/data.js"), pack = require("../web/pack/pack.js").create(E, D);
+const E = require("../web/engine.js"), D = require("../web/pack/data.js"), S = require("../web/pack/addons.js"), addons = S.create(E, D);
 const SITE = "https://shipshapek8s.com/";
 
 const INTRO = {
@@ -21,7 +21,7 @@ const INTRO = {
 const RELEASES = Object.keys(INTRO).map(Number), LAST_API = Math.max(...E.RULES.map(r => r.removed));
 
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
-const date = pack.longDate, money = n => "$" + n.toLocaleString("en-US"), eks = D.eks, extra = Math.round((eks.extended - eks.standard) * eks.hoursPerMonth);
+const date = S.longDate, money = n => "$" + n.toLocaleString("en-US"), eks = D.eks, extra = Math.round((eks.extended - eks.standard) * eks.hoursPerMonth);
 const src = (href, text = "Source") => `<a href="${esc(href)}">${text}</a>`;
 const index = fs.readFileSync(path.join(web, "index.html"), "utf8"), icon = /<link rel="icon" href="[^"]+">/.exec(index)[0], mark = /<svg width="28"[\s\S]*?<\/svg>/.exec(index)[0];
 
@@ -69,7 +69,7 @@ function versions(a, n) {
   const span = list => list.length === 1 ? list[0] : list.length === 2 ? list.join(" and ") : `${list[0]} to ${list[list.length - 1]}`;
   if (a.mode === "match") return n <= +a.latest.split(".")[1] ? `1.${n}, the same as the cluster` : null;
   if (a.mode === "needs") return a.needs[n] ? `${a.needs[n]} or later` : null;
-  if (a.mode === "open") return `${Object.keys(a.from).filter(v => a.from[v] <= n).sort(byAge).pop()} or later`.replace(/^(\S+)/, v => Object.keys(a.from).sort(byAge).find(f => pack.supports(a, f, n)) || v);
+  if (a.mode === "open") return `${Object.keys(a.from).filter(v => a.from[v] <= n).sort(byAge).pop()} or later`.replace(/^(\S+)/, v => Object.keys(a.from).sort(byAge).find(f => addons.supports(a, f, n)) || v);
   const table = a.versions || a.built, list = Object.keys(table).filter(v => n >= table[v][0] && n <= table[v][1]).sort(byAge);
   return list.length ? span(list) : null;
 }
@@ -112,7 +112,7 @@ ${checks.length ? `<h2>What to check on the cluster</h2>
 }
 
 function extended() {
-  const today = D.checked, all = Object.keys(eks.dates).map(Number), state = n => pack.eksCost(n, today, 1).state, stop = all.find(n => state(n) === "standard"), paying = all.filter(n => state(n) === "extended");
+  const today = D.checked, all = Object.keys(eks.dates).map(Number), state = n => addons.eksCost(n, today, 1).state, stop = all.find(n => state(n) === "standard"), paying = all.filter(n => state(n) === "extended");
   return page({
     file: "eks-extended-support",
     title: "EKS extended support: what it costs, and how to stop paying it",

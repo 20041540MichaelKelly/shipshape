@@ -33,3 +33,15 @@ jobs:
           else
             test "$buy" = 503 # not open yet
           fi
+          # Without an order the Upgrade Pack is one line that says so. If more
+          # comes back, what is for sale is open to everyone.
+          pack=$(curl -s --retry 3 --retry-all-errors --max-time 20 "$site/pack/pack.js")
+          echo "pack: ${#pack} characters"
+          test "$pack" = 'var SHIPSHAPE_ORDER = {"state":"locked"};'
+          # The Worker that holds it has no address, and neither have the
+          # versions of the site from when it was still a public file.
+          for closed in shipshape-pack 82629896-shipshape; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 "https://$closed.mikelly1988.workers.dev/pack/pack.js" || true)
+            echo "$closed: $code"
+            test "$code" != 200
+          done

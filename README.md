@@ -215,8 +215,8 @@ apiVersion still contains `{{ }}` are counted as skipped.
 |---|---|
 | `web/` | The website: static files, no build step. |
 | `web/engine.js` | The checker as it runs in the browser. |
-| `web/pack/` | The Upgrade Pack and its add-on tables. [Its own licence](web/pack/LICENSE.txt). |
-| `worker/index.mjs` | Checkout links, the page after paying, and Team licences. A Cloudflare Worker that stores nothing. |
+| `web/pack/` | The add-on check, its tables and the example's finished plan. [Its own licence](web/pack/LICENSE.txt). |
+| `worker/index.mjs` | A Cloudflare Worker: checkout links, the page after paying, the lock on the Upgrade Pack, and Team licences. |
 | `scripts/pages.js` | Writes `web/upgrade/`, `web/eks-extended-support.html` and the sitemap from the tables. |
 | `scripts/releases.js` | Says which add-on and Kubernetes releases the tables are missing. |
 | `cmd/shipshape` | The CLI, also the GitHub Action entry point. |
@@ -267,8 +267,20 @@ can pay for something that cannot be unlocked.
 starts with `cs_live_` from its `checkout.session.completed` event. Their link is
 `https://shipshapek8s.com/claim?session_id=` followed by that id.
 
-**Refunds.** Refund the payment in Stripe. The buyer's link then stops working.
-A partial refund changes nothing.
+**Refunds.** Refund the payment in Stripe. The buyer's link then stops working, and
+browsers it opened are locked within a day. A partial refund changes nothing.
+
+**The Upgrade Pack's code** is in the private repository `shipshape-pack`, which
+Cloudflare publishes as a Worker of the same name without an address. Only the
+Worker in this repository can reach it, through the binding `PACK` in
+`wrangler.jsonc`.
+
+**An unlock link got out.** Find its reference, `SS-` and eight characters: it is
+on the buyer's page and in the first line of any copy of the Pack. In Cloudflare,
+open Storage, KV, `shipshape-unlocks`, and set the value of that key to `closed`.
+The link, and every browser it opened, stop working the next time they load the
+site. Then send the buyer a code for 100% off that works once. A buyer who needs more than 50 browsers
+gets there by deleting the key, which starts the count again.
 
 **Limits.** One visitor gets 30 purchase lookups a minute (`ratelimits` in
 `wrangler.jsonc`), because each is a request to Stripe, which allows only so
@@ -283,8 +295,9 @@ GitHub checks once a day that the site is up and that purchases can be unlocked
 **Keep the tables fresh.** The Pack is only worth its price while its add-on
 tables are right. CI runs `node scripts/releases.js` every Monday and fails when
 an add-on or Kubernetes has a release the tables do not know. To update: edit
-`web/pack/data.js` from each project's page, run `node scripts/pages.js`, then
-`node test/pack.js`.
+`web/pack/data.js` from each project's page, run `node scripts/pages.js`, then in
+the private repository `node build.mjs --example` and `node test/pack.js`, and
+here `node test/addons.js`.
 
 ## Security
 
@@ -309,8 +322,8 @@ Rules live in two places that must match: `internal/check/rules.go` and
 is strict JSON so `go test` can compare it and print the JSON to paste when
 the two differ. `node test/web-engine.js` runs the browser engine against the
 same cases as the Go tests, including the shared `test/fields.yaml`.
-`node test/pack.js` tests the Upgrade Pack and `node test/worker.mjs` the
-checkout.
+`node test/addons.js` tests the add-on check and `node test/worker.mjs` the
+checkout and the lock on the Upgrade Pack.
 
 To see the site with its real headers, run `npx wrangler dev`.
 
@@ -327,8 +340,8 @@ You can use, change and share it. If you run a modified version as a network
 service, you must offer its source to that service's users. The optional Team
 plan features in this repository are covered by the same licence.
 
-One directory is not: `web/pack/`, the Upgrade Pack, has
-[its own licence](web/pack/LICENSE.txt). You can read it, but using it for your
-own cluster needs a Pack from https://shipshapek8s.com.
+One directory is not: `web/pack/`, the add-on tables and the check that uses them,
+has [its own licence](web/pack/LICENSE.txt). The Upgrade Pack is not in this
+repository and is sold at https://shipshapek8s.com.
 
 If it helps you, a [star on GitHub](https://github.com/20041540MichaelKelly/shipshape/stargazers) is the best thanks.
