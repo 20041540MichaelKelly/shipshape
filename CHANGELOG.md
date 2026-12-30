@@ -1,11 +1,15 @@
 # Changelog
 
-## Unreleased
+## v1.2.1
+
+### Checks
+
+- A PodSecurityPolicy in `extensions/v1beta1` now says what to use instead.
 
 ### Website
 
-- The Upgrade Pack's code is no longer part of the page or of this repository. The
-  server sends it only to a browser with a paid order.
+- The Upgrade Pack's code is no longer part of the page. The server sends it only
+  to a browser with a paid order.
 - For your own cluster the page now shows the first part of the plan and the
   outline of the rest. The example still shows a finished plan and rewritten
   manifests.
