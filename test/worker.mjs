@@ -76,6 +76,11 @@ if (process.argv.includes("--serve")) {
   sessions[id("madeup")] = session({ livemode: false }); r = await go("/claim?session_id=" + id("madeup")); assert.deepStrictEqual([r.status, r.headers.get("Set-Cookie")], [404, null]);
   assert.strictEqual((await go("/buy/pack", {}, { ...practice, TEST_CHECKOUT: "yes" })).headers.get("Location"), testLink, "a test site can still use it");
   assert.strictEqual((await go("/claim?session_id=" + id("madeup"), {}, { ...env, STRIPE_API_KEY: "rk_test_x", TEST_CHECKOUT: "yes" })).status, 200);
+  // Neither does a key that could move money, should someone paste the wrong one.
+  const full = { ...env, STRIPE_API_KEY: "sk_live_x" }, sofar = calls.length;
+  assert.strictEqual((await go("/buy/pack", {}, full)).status, 503, "a full secret key keeps checkout closed");
+  assert.strictEqual((await go("/claim?session_id=" + id("pack"), {}, full)).status, 503);
+  assert.strictEqual(calls.length, sofar, "and it is never sent anywhere");
 
   // One visitor cannot use up Stripe's request limit for everybody.
   const seen = {}, LOOKUPS = { limit: async ({ key }) => ({ success: (seen[key] = (seen[key] || 0) + 1) <= 3 }) }, from = ip => ({ headers: { "CF-Connecting-IP": ip } });

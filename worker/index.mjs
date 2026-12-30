@@ -56,10 +56,11 @@ export default {
 
 // In Stripe's practice account anyone can "pay" with a made-up card. So its keys
 // (rk_test_...) and links (/test_...) count as not set, or a mix-up between the
-// two accounts would give the Pack away.
+// two accounts would give the Pack away. A full secret key (sk_...) counts as not
+// set either: it can move money, and all this site has to do is read.
 function setting(env, name) {
   const value = (env[name] || "").trim();
-  return /[_/]test_/.test(value) && !env.TEST_CHECKOUT ? "" : value;
+  return /^sk_/.test(value) || /[_/]test_/.test(value) && !env.TEST_CHECKOUT ? "" : value;
 }
 // Every lookup is a request to Stripe, which allows only so many a second for
 // the whole account. This keeps one visitor from using them all up.
