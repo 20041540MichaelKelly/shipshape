@@ -58,6 +58,24 @@ func Text(res Result, cur, tgt int) string {
 	return b.String()
 }
 
+// siteURL opens the website with the same upgrade chosen. via names the kind of
+// report the link was in, to see which ones people follow. It says nothing about
+// who runs Shipshape or on what.
+func siteURL(cur, tgt int, via string) string {
+	return fmt.Sprintf("https://shipshapek8s.com/?from=1.%d&to=1.%d&via=%s", cur, tgt, via)
+}
+
+// TextNext and MarkdownNext end a report with what it leaves out: add-ons. The
+// website checks those, so the line points there. Reports that programs read
+// (JSON, SARIF, annotations) never have it.
+func TextNext(cur, tgt int) string {
+	return "\nNot checked here: add-ons such as cert-manager, Istio and Argo CD.\nCheck yours for this upgrade, free and in your browser: " + siteURL(cur, tgt, "cli") + "\n"
+}
+
+func MarkdownNext(cur, tgt int, via string) string {
+	return fmt.Sprintf("\n---\n\nThis report leaves out add-ons such as cert-manager, Istio and Argo CD. [Check yours for v1.%d to v1.%d](%s), free and in your browser.\n", cur, tgt, siteURL(cur, tgt, via))
+}
+
 var mdReplacer = strings.NewReplacer(
 	"|", "\\|", "`", "'", "<", "&lt;", ">", "&gt;", "[", "\\[", "]", "\\]",
 	"@", "(at)", "\r", " ", "\n", " ",

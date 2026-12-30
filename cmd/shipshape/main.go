@@ -235,7 +235,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 
 	switch *format {
 	case "markdown":
-		fmt.Fprint(stdout, check.Markdown(res, cur, tgt))
+		fmt.Fprint(stdout, check.Markdown(res, cur, tgt)+check.MarkdownNext(cur, tgt, "report"))
 	case "github":
 		fmt.Fprint(stdout, check.GitHubAnnotations(res, cur))
 		// The plain report repeats text taken from the scanned files. Tell the
@@ -250,7 +250,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stdout, "::%s::\n", hex.EncodeToString(stop))
 		if path := os.Getenv("GITHUB_STEP_SUMMARY"); path != "" {
 			if f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644); err == nil {
-				fmt.Fprint(f, check.Markdown(res, cur, tgt))
+				fmt.Fprint(f, check.Markdown(res, cur, tgt)+check.MarkdownNext(cur, tgt, "action"))
 				f.Close()
 			}
 		}
@@ -267,7 +267,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		}
 		fmt.Fprint(stdout, out)
 	default:
-		fmt.Fprint(stdout, check.Text(res, cur, tgt))
+		fmt.Fprint(stdout, check.Text(res, cur, tgt)+check.TextNext(cur, tgt))
 	}
 
 	if *prComment {

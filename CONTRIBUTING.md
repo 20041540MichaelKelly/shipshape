@@ -8,7 +8,7 @@ Thanks for helping. Bug reports, new rules and fixes are all welcome.
 git clone https://github.com/20041540MichaelKelly/shipshape
 cd shipshape
 go test ./...
-node test/web-engine.js && node test/addons.js && node test/worker.mjs
+for t in test/*.js test/*.mjs; do node "$t"; done
 go run ./cmd/shipshape --current 1.24 --target 1.33 testdata
 ```
 
@@ -33,6 +33,38 @@ both `internal/check/fields_test.go` and `test/web-engine.js`. Each rule should 
 the [Deprecated API Migration Guide](https://kubernetes.io/docs/reference/using-api/deprecation-guide/).
 When you have checked a new release, raise `VerifiedThrough` in `rules.go`
 and `VERIFIED_THROUGH` and `MAX_VER` in `web/engine.js`.
+
+When a new Kubernetes release comes out, also add its dates and checks to
+`web/pack/data.js` and its intro to `scripts/pages.js`, then run
+`node scripts/pages.js`.
+
+The pages about errors after an upgrade (`web/errors/`) come from
+`scripts/removed.js`. Run every new example against a real API server first:
+`node test/pages.js` only knows what the checker knows.
+
+## Where things are
+
+| Path | What it is |
+|---|---|
+| `web/` | The website: static files, no build step. |
+| `web/engine.js` | The checker as it runs in the browser. |
+| `web/pack/` | The add-on check, its tables and the example's finished plan. [Its own licence](web/pack/LICENSE.txt). |
+| `worker/index.mjs` | A Cloudflare Worker: checkout links, the page after paying, the lock on the Upgrade Pack, and Team licences. |
+| `scripts/pages.js` | Writes `web/upgrade/`, `web/errors/`, `web/eks-extended-support.html` and the sitemap. |
+| `scripts/removed.js` | The errors people meet after an upgrade, each with its fix. |
+| `scripts/releases.js` | Says which add-on and Kubernetes releases the tables are missing. |
+| `cmd/shipshape` | The CLI, also the GitHub Action entry point. |
+| `cmd/shipshape-server` | `keygen` makes the key that signs Team licences. The server in it is no longer used: the Worker does its job. |
+| `internal/check` | Parser, rules and reports. |
+| `internal/license` | Signing and verifying licences. |
+| `internal/server` | Part of the old server. |
+| `internal/ghcomment` | Pull request comment. |
+| `Dockerfile`, `action.yml` | The GitHub Action. |
+| `server.Dockerfile`, `fly.toml` | Deployment of the old server. |
+| `web/_headers`, `wrangler.jsonc` | Security headers and settings for Cloudflare. |
+
+To see the site with its real headers, run `npx wrangler dev`. Cloudflare publishes
+`main` to https://shipshapek8s.com.
 
 ## Pull requests
 

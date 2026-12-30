@@ -61,6 +61,28 @@ func TestFreeFeatures(t *testing.T) {
 	}
 }
 
+// The reports people read end with where to check what Shipshape does not: the
+// add-ons. The ones that programs read must not have that line.
+func TestLinkToTheSite(t *testing.T) {
+	const site = "shipshapek8s.com/?from=1.24&to=1.33&via="
+	summary := filepath.Join(t.TempDir(), "summary.md")
+	t.Setenv("GITHUB_STEP_SUMMARY", summary)
+	for _, c := range []struct {
+		format, via string
+	}{{"text", "cli"}, {"markdown", "report"}, {"github", ""}, {"json", ""}} {
+		_, out, _ := cli(t, "", "--current", "1.24", "--target", "1.33", "--format", c.format, shop)
+		if c.via == "" && strings.Contains(out, "shipshapek8s.com") {
+			t.Errorf("--format %s mentions the site", c.format)
+		}
+		if c.via != "" && (strings.Count(out, "shipshapek8s.com") != 1 || !strings.Contains(out, site+c.via)) {
+			t.Errorf("--format %s: want one link to %s%s", c.format, site, c.via)
+		}
+	}
+	if data, _ := os.ReadFile(summary); strings.Count(string(data), site+"action") != 1 {
+		t.Error("the job summary should end with one link to the site")
+	}
+}
+
 // TestTeamFeatures runs the CLI against the real licence server handlers and
 // a stand-in for the GitHub API.
 func TestTeamFeatures(t *testing.T) {

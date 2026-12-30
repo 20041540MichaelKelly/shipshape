@@ -426,7 +426,13 @@ window.addEventListener("beforeprint", function () { Array.prototype.forEach.cal
 document.addEventListener("click", function (e) {
   var all = e.target.closest("[data-all]");
   if (all) { whole[all.getAttribute("data-all")] = true; drawFindings(); drawPack(); return; }
-  if (e.target.closest("[data-buy]") && !isExample) keep("sessionStorage", "ss-input", { src: src.value, helm: helm.value, files: files });
+  var buy = e.target.closest("[data-buy]");
+  if (!buy) return;
+  // The link that brought someone here may say where it was (via=action). That
+  // goes to checkout with the name of the button, to see which places sell.
+  var via = new URLSearchParams(location.search).get("via") || "", from = buy.getAttribute("href");
+  if (/^[a-z0-9-]{1,30}$/.test(via) && from.slice(-via.length - 1) !== "-" + via) buy.setAttribute("href", from + "-" + via);
+  if (!isExample) keep("sessionStorage", "ss-input", { src: src.value, helm: helm.value, files: files });
 });
 // Someone who has just paid may come back to this tab, or to this page with the
 // back button, which does not load it again.

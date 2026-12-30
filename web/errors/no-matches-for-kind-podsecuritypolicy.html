@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>no matches for kind &quot;PodSecurityPolicy&quot; in version &quot;policy/v1beta1&quot;: how to fix it</title>
+<meta name="description" content="Kubernetes v1.25 removed PodSecurityPolicy. What to use instead, with an example, and the fix when the error comes from Helm.">
+<link rel="canonical" href="https://shipshapek8s.com/errors/no-matches-for-kind-podsecuritypolicy">
+<meta property="og:title" content="no matches for kind &quot;PodSecurityPolicy&quot; in version &quot;policy/v1beta1&quot;: how to fix it">
+<meta property="og:description" content="Kubernetes v1.25 removed PodSecurityPolicy. What to use instead, with an example, and the fix when the error comes from Helm.">
+<meta property="og:image" content="https://shipshapek8s.com/card.png">
+<meta property="og:url" content="https://shipshapek8s.com/errors/no-matches-for-kind-podsecuritypolicy">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#13243a">
+<link rel="icon" href="/favicon.ico" sizes="48x48">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../site.css">
+</head>
+<body class="plain">
+<!-- Written by scripts/pages.js. Edit that, not this file. -->
+<header class="bar">
+  <a class="brand" href="../"><svg width="28" height="28" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="4" fill="#13243a"/><path d="M0 21q4-4 8 0t8 0 8 0 8 0v7a4 4 0 0 1-4 4H4a4 4 0 0 1-4-4z" fill="#a5321f"/><path d="M8 11.5l5.2 5.2L24 6" fill="none" stroke="#fff" stroke-width="3.4" stroke-linecap="square"/></svg>Shipshape</a>
+  <nav aria-label="Site"><a href="../">Check your cluster</a></nav>
+</header>
+<main class="text">
+<h1>No matches for kind PodSecurityPolicy in version policy/v1beta1</h1>
+<p class="lede">The cluster is newer than the manifest. Kubernetes v1.25 removed <code>policy/v1beta1</code> for PodSecurityPolicy. Nothing with that name replaces it.</p>
+<pre class="said">error: resource mapping not found for name: "restricted" namespace: "" from "podsecuritypolicy.yaml": no matches for kind "PodSecurityPolicy" in version "policy/v1beta1"
+ensure CRDs are installed first</pre>
+<p>Ignore the last line. Nothing is missing from the cluster, the version in the file is out of date. The same goes for <code>extensions/v1beta1</code>, gone since v1.16.</p>
+
+<h2>What to do instead</h2>
+<p>PodSecurityPolicy was removed and has no newer version. Delete the manifest and put labels on the namespace instead: Pod Security Admission, which is built in, reads them.</p>
+<h3>Old, refused since v1.25</h3>
+<pre tabindex="0">apiVersion: policy/v1beta1
+kind: PodSecurityPolicy
+metadata:
+  name: restricted
+spec:
+  privileged: false
+  runAsUser: {rule: MustRunAsNonRoot}
+  seLinux: {rule: RunAsAny}
+  supplementalGroups: {rule: RunAsAny}
+  fsGroup: {rule: RunAsAny}
+  volumes: [configMap, secret, emptyDir]</pre>
+<h3>Instead</h3>
+<pre tabindex="0">apiVersion: v1
+kind: Namespace
+metadata:
+  name: shop
+  labels:
+    pod-security.kubernetes.io/enforce: baseline
+    pod-security.kubernetes.io/warn: restricted</pre>
+<ul><li>There are three levels: <code>privileged</code>, <code>baseline</code> and <code>restricted</code>. Start with <code>warn</code>, which only prints a warning, and turn on <code>enforce</code> when it stays quiet.</li><li>Pod Security Admission can only allow or refuse. If your policy filled in values, or had rules per service account, use Kyverno, Gatekeeper or a ValidatingAdmissionPolicy.</li><li>Also delete the Roles and bindings that granted <code>use</code> on the policy.</li><li>Charts that still create one usually have a value to turn it off, often <code>podSecurityPolicy.enabled</code> or <code>rbac.pspEnabled</code>.</li></ul>
+
+<h2>When the error comes from Helm</h2>
+<p>If it says <code>unable to build kubernetes objects from current release manifest</code>, your chart may already be fine. The old version is in the copy of the last release that Helm keeps in the cluster. Helm's own <a href="https://github.com/helm/helm-mapkubeapis">mapkubeapis plugin</a> corrects that copy. Try it with <code>--dry-run</code> first.</p>
+<pre class="said">helm mapkubeapis RELEASE --namespace NAMESPACE --dry-run
+helm mapkubeapis RELEASE --namespace NAMESPACE</pre>
+<p>Then upgrade to a version of the chart that uses no PodSecurityPolicy. <a href="https://helm.sh/docs/topics/kubernetes_apis/">Helm explains why</a></p>
+
+<h2>Find the rest before they find you</h2>
+<p>A manifest that broke is rarely the only one. Paste yours, and Shipshape lists everything that stops working on the way to v1.35, with the line it is on.</p>
+<p><a class="button" href="../?from=1.24&amp;to=1.35&amp;via=error-podsecuritypolicy">Check all your manifests</a></p>
+<p class="quiet">Free, and it runs in your browser. Your YAML is never uploaded. There is also a <a href="https://github.com/marketplace/actions/shipshape-kubernetes-upgrade-checker">GitHub Action</a> that checks every pull request.</p>
+<p class="quiet">Tested on 30 December 2026: v1.34 answers the old manifest with this error, and v1.34 and v1.38 both accept the new one. <a href="https://kubernetes.io/docs/reference/using-api/deprecation-guide/#psp-v125">Kubernetes: migration guide</a> <a href="https://kubernetes.io/docs/tasks/configure-pod-container/migrate-from-psp/">Kubernetes: how to migrate</a></p>
+</main>
+<footer class="foot">
+  <nav aria-label="Upgrade notes"><a href="../upgrade/1.33">Kubernetes 1.33</a><a href="../upgrade/1.34">Kubernetes 1.34</a><a href="../upgrade/1.35">Kubernetes 1.35</a><a href="../upgrade/1.36">Kubernetes 1.36</a><a href="../upgrade/1.37">Kubernetes 1.37</a><a href="../upgrade/1.38">Kubernetes 1.38</a><a href="../errors">Errors after an upgrade</a><a href="../eks-extended-support">EKS extended support costs</a></nav>
+  <nav aria-label="More"><a href="../terms">Terms</a><a href="../privacy">Privacy</a><a href="mailto:support@shipshapek8s.com">support@shipshapek8s.com</a></nav>
+  <p>Kubernetes and K8s are registered trademarks of The Linux Foundation. Shipshape is not affiliated with it, with AWS, or with the add-ons listed here.</p>
+</footer>
+</body>
+</html>

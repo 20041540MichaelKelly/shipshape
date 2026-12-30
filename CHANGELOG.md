@@ -1,5 +1,19 @@
 # Changelog
 
+## v1.2.3
+
+### Reports
+
+- The text and Markdown reports and the GitHub job summary end with a line that
+  says what they leave out, add-ons, and links to the free check for those. The
+  link opens the website with the same two versions chosen. JSON, SARIF and
+  annotations are as they were.
+
+### Website
+
+- Nineteen pages about errors people meet after an upgrade, each with the fix. The
+  examples were run against real v1.34 and v1.38 API servers.
+
 ## v1.2.2
 
 ### GitHub Action

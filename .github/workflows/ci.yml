@@ -32,6 +32,8 @@ jobs:
         run: node test/addons.js
       - name: Test the checkout
         run: node test/worker.mjs
+      - name: Test the pages about errors after an upgrade
+        run: node test/pages.js
       - name: Check the generated pages are up to date
         run: node scripts/pages.js --check
       - name: Check for known vulnerabilities in Go and its standard library
