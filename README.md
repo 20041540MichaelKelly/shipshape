@@ -87,7 +87,7 @@ the [latest release](https://github.com/20041540MichaelKelly/shipshape/releases/
 your `PATH`. Each release includes a `SHA256SUMS` file. On Linux or macOS:
 
 ```sh
-VERSION=1.2.1 OS=linux ARCH=amd64   # or OS=darwin, ARCH=arm64
+VERSION=1.2.2 OS=linux ARCH=amd64   # or OS=darwin, ARCH=arm64
 curl -sSL https://github.com/20041540MichaelKelly/shipshape/releases/download/v$VERSION/shipshape_${VERSION}_${OS}_${ARCH}.tar.gz | tar -xz
 sudo mv shipshape_${VERSION}_${OS}_${ARCH}/shipshape /usr/local/bin/
 shipshape --version
@@ -126,7 +126,7 @@ read error.
 # .pre-commit-config.yaml
 repos:
   - repo: https://github.com/20041540MichaelKelly/shipshape
-    rev: v1.2.1
+    rev: v1.2.2
     hooks:
       - id: shipshape
         args: [--current=1.30, --target=1.36]

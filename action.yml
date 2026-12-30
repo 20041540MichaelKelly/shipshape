@@ -1,5 +1,5 @@
-name: Shipshape Kubernetes upgrade check
-description: Fail a pull request when manifests use Kubernetes API versions the target release no longer serves.
+name: "Shipshape: Kubernetes upgrade checker"
+description: Finds deprecated and removed Kubernetes APIs in your manifests before an upgrade, and fails the pull request.
 branding:
   icon: check-circle
   color: blue
