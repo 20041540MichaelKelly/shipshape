@@ -44,4 +44,11 @@ for (const [f, name] of [["eks-extended-support.html", "eks"], ...fs.readdirSync
   assert.strictEqual(into.length, 3, `${f}: expected two links to the checker and one to the Upgrade Pack`);
   for (const [link, query = ""] of into) assert.strictEqual((/via=([a-z0-9-]{1,30})$/.exec(query) || [])[1], name, `${f}: ${link} does not say it came from here`);
 }
+// What the site and the README may not say: that Shipshape finds everything, or
+// a price without the VAT that comes on top.
+for (const f of ["../README.md", "index.html", "terms.html", "eks-extended-support.html", ...files, ...fs.readdirSync(path.join(web, "upgrade")).map(f => "upgrade/" + f)]) {
+  const words = fs.readFileSync(path.join(web, f), "utf8").replace(/<(script|style)[\s\S]*?<\/\1>/g, "").replace(/<[^>]+>/g, "").replace(/\s+/g, " ");
+  assert(!/(?<!not )\b((finds?|lists?|shows?|checks?|catch(es)?) (everything|every problem|all problems)|everything (else )?that (changes|stops|breaks))\b/i.test(words), `${f}: Shipshape does not find everything`);
+  for (const s of words.split(/(?<=[.!?])\s+/)) if (/€\d+/.test(s) && /\b(costs?|once|price)\b/i.test(s)) assert(/VAT/.test(s), `${f}: a price without VAT: ${s.trim().slice(0, 120)}`);
+}
 console.log(`error pages: ${files.length} checked, all good`);

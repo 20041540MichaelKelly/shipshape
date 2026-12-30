@@ -76,7 +76,7 @@ helm mapkubeapis RELEASE --namespace NAMESPACE</pre>
 <p>Then upgrade to a version of the chart that uses <code>autoscaling/v2</code>. <a href="https://helm.sh/docs/topics/kubernetes_apis/">Helm explains why</a></p>
 
 <h2>Find the rest before they find you</h2>
-<p>A manifest that broke is rarely the only one. Paste yours, and Shipshape lists everything that stops working on the way to v1.35, with the line it is on.</p>
+<p>A manifest that broke is rarely the only one. Paste yours, and Shipshape shows which of them stop working on the way to v1.35, and on which line.</p>
 <p><a class="button" href="../?from=1.24&amp;to=1.35&amp;via=error-horizontalpodautoscaler">Check all your manifests</a></p>
 <p class="quiet">Free, and it runs in your browser. Your YAML is never uploaded. There is also a <a href="https://github.com/marketplace/actions/shipshape-kubernetes-upgrade-checker">GitHub Action</a> that checks every pull request.</p>
 <p class="quiet">Tested on 30 December 2026: v1.34 answers the old manifest with this error, and v1.34 and v1.38 both accept the new one. <a href="https://kubernetes.io/docs/reference/using-api/deprecation-guide/#horizontalpodautoscaler-v125">Kubernetes: migration guide</a></p>
