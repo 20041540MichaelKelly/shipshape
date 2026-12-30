@@ -14,9 +14,9 @@ const { privateKey } = generateKeyPairSync("ed25519");
 const seed = process.env.SEED || privateKey.export({ format: "der", type: "pkcs8" }).subarray(-32).toString("base64");
 const env = {
   PACK_CHECKOUT_URL: "https://buy.stripe.com/packlink", TEAM_CHECKOUT_URL: "https://buy.stripe.com/teamlink",
-  STRIPE_API_KEY: "rk_test_x", SHIPSHAPE_PRIVATE_KEY: seed, SUPPORT_EMAIL: "help@example.com"
+  STRIPE_API_KEY: "rk_live_x", SHIPSHAPE_PRIVATE_KEY: seed, SUPPORT_EMAIL: "help@example.com"
 };
-const now = Math.floor(Date.now() / 1000), id = n => "cs_test_" + n.padEnd(24, "0");
+const now = Math.floor(Date.now() / 1000), id = n => "cs_live_" + n.padEnd(24, "0");
 const session = (o = {}) => ({ status: "complete", payment_status: "paid", created: now - 60, payment_link: { url: "https://buy.stripe.com/packlink" }, customer_details: { email: "buyer@example.com" }, ...o });
 const sessions = {
   [id("pack")]: session(),
@@ -37,7 +37,7 @@ const subs = { sub_live1: { status: "active", customer: "cus_1", metadata: {} },
 let down = false, denied = /^$/; const calls = [];
 globalThis.fetch = async (url, init) => {
   const u = new URL(url); calls.push(u.pathname + u.search);
-  assert.strictEqual(u.origin, "https://api.stripe.com"); assert.strictEqual(init.headers.Authorization, "Bearer rk_test_x");
+  assert.strictEqual(u.origin, "https://api.stripe.com"); assert.match(init.headers.Authorization, /^Bearer rk_(live|test)_x$/);
   if (down) return new Response("{}", { status: 500 });
   if (denied.test(u.search) && u.search) return Response.json({ error: { type: "invalid_request_error" } }, { status: 403 });
   const [, kind, key] = /^\/v1\/(checkout\/sessions|subscriptions)\/(.+)$/.exec(u.pathname), hit = (kind === "subscriptions" ? subs : sessions)[key];
@@ -63,6 +63,22 @@ if (process.argv.includes("--serve")) {
   r = await go("/buy/pack", {}, { ...env, STRIPE_API_KEY: "" }); assert.strictEqual(r.status, 503, "no checkout without a way to unlock");
   r = await go("/buy/team", {}, { ...env, SHIPSHAPE_PRIVATE_KEY: "" }); assert.strictEqual(r.status, 503);
   assert.strictEqual((await go("/buy/pack", { method: "POST" })).status, 405);
+
+  // Stripe's practice account takes made-up cards, so by mistake or not it never opens the real thing.
+  const testLink = "https://buy.stripe.com/test_packlink", practice = { ...env, STRIPE_API_KEY: "rk_test_x", PACK_CHECKOUT_URL: testLink };
+  for (const e of [practice, { ...env, STRIPE_API_KEY: "rk_test_x" }, { ...env, PACK_CHECKOUT_URL: testLink }]) assert.strictEqual((await go("/buy/pack", {}, e)).status, 503, "practice settings keep checkout closed");
+  assert.strictEqual((await go("/claim?session_id=" + id("pack"), {}, practice)).status, 503);
+  sessions[id("madeup")] = session({ livemode: false }); r = await go("/claim?session_id=" + id("madeup")); assert.deepStrictEqual([r.status, r.headers.get("Set-Cookie")], [404, null]);
+  assert.strictEqual((await go("/buy/pack", {}, { ...practice, TEST_CHECKOUT: "yes" })).headers.get("Location"), testLink, "a test site can still use it");
+  assert.strictEqual((await go("/claim?session_id=" + id("madeup"), {}, { ...env, STRIPE_API_KEY: "rk_test_x", TEST_CHECKOUT: "yes" })).status, 200);
+
+  // One visitor cannot use up Stripe's request limit for everybody.
+  const seen = {}, LOOKUPS = { limit: async ({ key }) => ({ success: (seen[key] = (seen[key] || 0) + 1) <= 3 }) }, from = ip => ({ headers: { "CF-Connecting-IP": ip } });
+  const knock = async ip => (await go("/claim?session_id=" + id("missing"), from(ip), { ...env, LOOKUPS })).status, asked = calls.length;
+  assert.deepStrictEqual([await knock("192.0.2.1"), await knock("192.0.2.1"), await knock("192.0.2.1"), await knock("192.0.2.1"), await knock("192.0.2.2")], [404, 404, 404, 429, 404]);
+  assert.strictEqual(calls.length - asked, 4, "the refused one never reached Stripe");
+  for (let i = 1; i <= 4; i++) r = await go("/claim?session_id=" + id("pack"), from("2001:db8:1:2::" + i), { ...env, LOOKUPS });
+  assert.deepStrictEqual([r.status, r.headers.get("Set-Cookie")], [429, null], "one IPv6 line counts as one visitor");
 
   // Claiming
   const cookie = res => res.headers.get("Set-Cookie") || "";
@@ -92,7 +108,7 @@ if (process.argv.includes("--serve")) {
   denied = /expand/; assert.strictEqual((await unlock(await go("/claim?session_id=" + id("oldprice")))).plan, "pack"); denied = /^$/;
 
   const before = calls.length;
-  for (const bad of ["", "?session_id=", "?session_id=cs_test_short", "?session_id=../subscriptions/sub_live1", "?session_id=" + id("pack") + "%2F..%2Fx", "?session_id=%3Cscript%3E"]) assert.strictEqual((await go("/claim" + bad)).status, 400, bad);
+  for (const bad of ["", "?session_id=", "?session_id=cs_live_short", "?session_id=../subscriptions/sub_live1", "?session_id=" + id("pack") + "%2F..%2Fx", "?session_id=%3Cscript%3E"]) assert.strictEqual((await go("/claim" + bad)).status, 400, bad);
   assert.strictEqual(calls.length, before, "a malformed id never reaches Stripe");
   down = true; r = await go("/claim?session_id=" + id("pack")); assert.strictEqual(r.status, 503); assert.strictEqual(await unlock(r), null); down = false;
   assert.strictEqual((await go("/claim?session_id=" + id("pack"), {}, { PACK_CHECKOUT_URL: env.PACK_CHECKOUT_URL })).status, 503);
@@ -119,6 +135,6 @@ if (process.argv.includes("--serve")) {
   assert.strictEqual((await go("/v1/license")).status, 405);
 
   assert.strictEqual((await go("/nope")).status, 404);
-  assert(!logs.join("\n").match(/buyer@|cs_test|rk_test|shp_/), "logs hold no customer details or secrets");
+  assert(!logs.join("\n").match(/buyer@|cs_(live|test)|rk_(live|test)|shp_/), "logs hold no customer details or secrets");
   console.log("worker: all checks passed");
 }

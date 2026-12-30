@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+### Website
+
+- Keys and links from Stripe's practice account no longer open checkout or
+  unlock anything on the real site.
+- Purchase and licence lookups are limited to 30 a minute for one visitor.
+
+### Project
+
+- The steps in the GitHub workflows are pinned to exact versions, and release
+  builds do not use a cache.
+
 ## v1.2.0
 
 ### Checks
