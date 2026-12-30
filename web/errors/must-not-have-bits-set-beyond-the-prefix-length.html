@@ -54,10 +54,10 @@ spec:
 <ul><li><code>must not have leading 0s in IP or prefix length</code> and <code>must not have leading 0s</code> come from the same check. Write <code>10.40.0.0/16</code>, not <code>010.40.0.0/16</code>.</li><li>Services are checked too, for example <code>externalIPs</code> and <code>loadBalancerSourceRanges</code>.</li><li>Objects that are already in the cluster keep working. The error shows up when they are created again: in a new cluster, after a restore, or under a new name.</li><li>v1.34 still accepts such a file and only prints a warning, so you can find them before you upgrade.</li></ul>
 
 <h2>Find the rest before they find you</h2>
-<p>A manifest that broke is rarely the only one. Paste yours, and Shipshape lists everything that stops working on the way to v1.36, with the line it is on.</p>
+<p>A manifest that broke is rarely the only one. Paste yours, and Shipshape shows which of them stop working on the way to v1.36, and on which line.</p>
 <p><a class="button" href="../?from=1.35&amp;to=1.36&amp;via=error-strict-cidr">Check all your manifests</a></p>
 <p class="quiet">Free, and it runs in your browser. Your YAML is never uploaded. There is also a <a href="https://github.com/marketplace/actions/shipshape-kubernetes-upgrade-checker">GitHub Action</a> that checks every pull request.</p>
-<p class="quiet">Tested on 30 December 2026 against v1.34 and v1.38. <a href="https://www.kubernetes.dev/resources/keps/4858/">Kubernetes: the change and why</a> <a href="../upgrade/1.36">Everything else that changes in v1.36</a></p>
+<p class="quiet">Tested on 30 December 2026 against v1.34 and v1.38. <a href="https://www.kubernetes.dev/resources/keps/4858/">Kubernetes: the change and why</a> <a href="../upgrade/1.36">What else changes in v1.36</a></p>
 </main>
 <footer class="foot">
   <nav aria-label="Upgrade notes"><a href="../upgrade/1.33">Kubernetes 1.33</a><a href="../upgrade/1.34">Kubernetes 1.34</a><a href="../upgrade/1.35">Kubernetes 1.35</a><a href="../upgrade/1.36">Kubernetes 1.36</a><a href="../upgrade/1.37">Kubernetes 1.37</a><a href="../upgrade/1.38">Kubernetes 1.38</a><a href="../errors">Errors after an upgrade</a><a href="../eks-extended-support">EKS extended support costs</a></nav>

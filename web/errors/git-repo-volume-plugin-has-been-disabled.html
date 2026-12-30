@@ -71,10 +71,10 @@ spec:
 <ul><li><code>kubectl apply</code> does not catch this. The API server still accepts the pod, and the message only appears in the pod's events.</li><li>If the files have to stay up to date while the pod runs, use git-sync as a sidecar instead.</li><li>gitRepo volumes were deprecated in v1.11, switched off by default in v1.33 and removed for good in v1.36.</li></ul>
 
 <h2>Find the rest before they find you</h2>
-<p>A manifest that broke is rarely the only one. Paste yours, and Shipshape lists everything that stops working on the way to v1.36, with the line it is on.</p>
+<p>A manifest that broke is rarely the only one. Paste yours, and Shipshape shows which of them stop working on the way to v1.36, and on which line.</p>
 <p><a class="button" href="../?from=1.35&amp;to=1.36&amp;via=error-volume-gitrepo">Check all your manifests</a></p>
 <p class="quiet">Free, and it runs in your browser. Your YAML is never uploaded. There is also a <a href="https://github.com/marketplace/actions/shipshape-kubernetes-upgrade-checker">GitHub Action</a> that checks every pull request.</p>
-<p class="quiet">Tested on 30 December 2026 against v1.34 and v1.38. <a href="https://www.kubernetes.dev/resources/keps/5040/">Kubernetes: the change and why</a> <a href="../upgrade/1.36">Everything else that changes in v1.36</a></p>
+<p class="quiet">Tested on 30 December 2026 against v1.34 and v1.38. <a href="https://www.kubernetes.dev/resources/keps/5040/">Kubernetes: the change and why</a> <a href="../upgrade/1.36">What else changes in v1.36</a></p>
 </main>
 <footer class="foot">
   <nav aria-label="Upgrade notes"><a href="../upgrade/1.33">Kubernetes 1.33</a><a href="../upgrade/1.34">Kubernetes 1.34</a><a href="../upgrade/1.35">Kubernetes 1.35</a><a href="../upgrade/1.36">Kubernetes 1.36</a><a href="../upgrade/1.37">Kubernetes 1.37</a><a href="../upgrade/1.38">Kubernetes 1.38</a><a href="../errors">Errors after an upgrade</a><a href="../eks-extended-support">EKS extended support costs</a></nav>

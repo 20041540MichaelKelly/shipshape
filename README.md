@@ -70,7 +70,8 @@ What you paste is never uploaded.
 If you want the upgrade written out, the site sells an
 [Upgrade Pack](https://shipshapek8s.com/?via=readme#pack): the steps in order with
 the commands for EKS, GKE, AKS or kubeadm, the version each known add-on moves to,
-and your manifests rewritten. €99 once, for every cluster of one company.
+and your manifests rewritten. €99 plus VAT, once, for every cluster of one company
+for 12 months.
 
 In the middle of an upgrade that went wrong? Here are the
 [errors and how to fix each one](https://shipshapek8s.com/errors).

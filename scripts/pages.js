@@ -150,7 +150,7 @@ aws eks describe-cluster --name CLUSTER \\
   --upgrade-policy supportType=STANDARD</pre>
 
 <h2>Have your upgrade planned</h2>
-<p>The <a href="${up}?via=eks#pack">Shipshape Upgrade Pack</a> costs €99 once, about what extended support adds to one cluster's bill in nine days. It gives you the steps in order, the commands for your platform, the version each known add-on moves to, and your manifests rewritten.</p>
+<p>The <a href="${up}?via=eks#pack">Shipshape Upgrade Pack</a> costs €99 plus VAT, once. That is about what extended support adds to one cluster's bill in nine days. It gives you the steps in order, the commands for your platform, the version each known add-on moves to, and your manifests rewritten.</p>
 <p><a class="button" href="${up}?from=1.${paying[paying.length - 1]}&amp;to=1.${stop}&amp;platform=eks&amp;via=eks">Check your cluster first, for free</a></p>`
   });
 }
@@ -165,7 +165,7 @@ const name = e => e.kind ? `no-matches-for-kind-${e.slug}${e.suffix || ""}` : e.
 
 function rest(up, from, to, via) {
   return `<h2>Find the rest before they find you</h2>
-<p>A manifest that broke is rarely the only one. Paste yours, and Shipshape lists everything that stops working on the way to v1.${to}, with the line it is on.</p>
+<p>A manifest that broke is rarely the only one. Paste yours, and Shipshape shows which of them stop working on the way to v1.${to}, and on which line.</p>
 <p><a class="button" href="${up}?from=1.${from}&amp;to=1.${to}&amp;via=${via.slice(0, 30)}">Check all your manifests</a></p>
 <p class="quiet">Free, and it runs in your browser. Your YAML is never uploaded. There is also a <a href="https://github.com/marketplace/actions/shipshape-kubernetes-upgrade-checker">GitHub Action</a> that checks every pull request.</p>`;
 }
@@ -227,7 +227,7 @@ function refused(e) {
 <ul>${e.more.map(m => `<li>${m}</li>`).join("")}</ul>
 
 ${rest(up, e.since - 1, Math.max(HEAD_FOR, e.since), "error-" + e.rule)}
-<p class="quiet">Tested on ${date(tested)} against v1.34 and v1.38. ${e.sources.map(s => src(...s)).join(" ")} ${E.FIELD_RULES.find(f => f.id === e.rule).removed >= Math.min(...RELEASES) ? `<a href="${up}upgrade/1.${e.since}">Everything else that changes in v1.${e.since}</a>` : ""}</p>`
+<p class="quiet">Tested on ${date(tested)} against v1.34 and v1.38. ${e.sources.map(s => src(...s)).join(" ")} ${E.FIELD_RULES.find(f => f.id === e.rule).removed >= Math.min(...RELEASES) ? `<a href="${up}upgrade/1.${e.since}">What else changes in v1.${e.since}</a>` : ""}</p>`
   });
 }
 
