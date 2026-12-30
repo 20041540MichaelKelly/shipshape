@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.2.2
+
+### GitHub Action
+
+- Its name on the GitHub Marketplace is now "Shipshape: Kubernetes upgrade
+  checker". Workflows stay the same: `uses: 20041540MichaelKelly/shipshape@v1`.
+
 ## v1.2.1
 
 ### Checks
