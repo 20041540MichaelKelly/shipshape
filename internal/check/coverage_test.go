@@ -211,3 +211,26 @@ func TestJudged(t *testing.T) {
 		}
 	}
 }
+
+// A document that is indented as a whole is a resource like any other, not one
+// kept inside something else, so what is in it is checked too.
+func TestIndentedDocument(t *testing.T) {
+	src, err := os.ReadFile("../../test/indented.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ev := Evaluate(ParseSource(string(src), "i.yaml"), 34, 38)
+	if ev.Scanned != 3 || ev.Breaking != 2 || ev.Ready != 1 || len(ev.Findings) != 2 {
+		t.Fatalf("scanned=%d breaking=%d ready=%d findings=%+v", ev.Scanned, ev.Breaking, ev.Ready, ev.Findings)
+	}
+	for _, f := range ev.Findings {
+		if f.Resource.Nested || f.RuleID != "strict-cidr" {
+			t.Errorf("unexpected finding %+v", f)
+		}
+	}
+	values := "extraObjects:\n  - apiVersion: policy/v1beta1\n    kind: PodDisruptionBudget\n    metadata: {name: web}\n"
+	ev = Evaluate(ParseSource(values, "values.yaml"), 24, 38)
+	if want := "Not ready for v1.38: 1 nested resource(s) use an API or feature that v1.38 no longer supports."; ev.Verdict(24, 38) != want {
+		t.Errorf("verdict = %q", ev.Verdict(24, 38))
+	}
+}

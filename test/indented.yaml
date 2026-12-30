@@ -1,0 +1,20 @@
+  # The whole document is indented, which YAML allows.
+  apiVersion: v1
+  kind: Service
+  metadata:
+    name: lb
+  spec:
+    type: LoadBalancer
+    loadBalancerSourceRanges: [192.168.0.5/24]
+---
+- apiVersion: networking.k8s.io/v1
+  kind: NetworkPolicy
+  metadata: {name: office}
+  spec:
+    podSelector: {}
+    ingress:
+    - from:
+      - ipBlock: {cidr: 10.0.0.7/8}
+- apiVersion: v1
+  kind: ConfigMap
+  metadata: {name: plain}

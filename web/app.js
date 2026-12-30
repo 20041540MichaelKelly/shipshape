@@ -128,7 +128,7 @@ function drawVerdict() {
     cls = stops ? "bad" : r.deprecated || retired.length ? "warn" : "good";
     if (blank) cls = "";
     head = blank ? "Nothing here that Shipshape checks" : stops ? "Not ready for v1." + t : cls === "warn" ? "Ready for v1." + t + ", with loose ends" : "Ready for v1." + t;
-    if (r.breaking) say.push(r.breaking + " of " + plural(r.scanned, "resource") + (r.breaking === 1 ? " stops" : " stop") + " working on the way." + (broken ? " " + (broken === r.breaking ? "That is already true on v1." : broken + " already " + (broken === 1 ? "fails" : "fail") + " on v1.") + now.cur + "." : ""));
+    if (r.breaking) say.push((r.breaking > r.scanned ? plural(r.breaking, "nested resource") : r.breaking + " of " + plural(r.scanned, "resource")) + (r.breaking === 1 ? " stops" : " stop") + " working on the way." + (broken ? " " + (broken === r.breaking ? "That is already true on v1." : broken + " already " + (broken === 1 ? "fails" : "fail") + " on v1.") + now.cur + "." : ""));
     else if (judged > 0) say.push(r.unchecked ? plural(judged, "resource") + " that Shipshape checks " + (judged === 1 ? "keeps" : "keep") + " working." : judged === 1 ? "Your resource keeps working." : "All " + judged + " resources keep working.");
     if (first.length) say.push(names(first.map(function (a) { return a.name; })) + (first.length === 1 ? " has" : " have") + " to be upgraded first.");
     if (none.length) say.push(names(none.map(function (a) { return a.name; })) + (none.length === 1 ? " has" : " have") + " no version for v1." + t + " yet.");

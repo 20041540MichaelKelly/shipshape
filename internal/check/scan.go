@@ -259,23 +259,20 @@ func parseYAML(text, file string) []Resource {
 			continue
 		}
 
+		// Indented is nested only when something above holds it. A document may
+		// be indented as a whole, and the items of a List stand on their own.
 		nested := false
-		if indent > 0 {
-			nested = true
-			for j := start - 1; j >= 0; j-- {
-				if reDocSep.MatchString(lines[j]) {
-					break
-				}
-				li, ok := info(lines[j])
-				if !ok {
-					continue
-				}
-				if li.content < indent {
-					if reItems.MatchString(li.text) {
-						nested = false
-					}
-					break
-				}
+		for j := start - 1; indent > 0 && j >= 0; j-- {
+			if reDocSep.MatchString(lines[j]) {
+				break
+			}
+			li, ok := info(lines[j])
+			if !ok {
+				continue
+			}
+			if li.content < indent {
+				nested = !reItems.MatchString(li.text)
+				break
 			}
 		}
 		if kind == "List" && apiVersion == "v1" {

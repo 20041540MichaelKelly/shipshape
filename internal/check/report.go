@@ -26,6 +26,8 @@ func (res Result) Verdict(cur, tgt int) string {
 	switch {
 	case res.Scanned == 0 && len(res.Findings) == 0:
 		return "No Kubernetes resources found to check."
+	case res.Breaking > res.Scanned: // resources kept inside another file, such as Helm values
+		return fmt.Sprintf("Not ready for v1.%d: %d nested resource(s) use an API or feature that v1.%d no longer supports.", tgt, res.Breaking, tgt)
 	case res.Breaking > 0:
 		return fmt.Sprintf("Not ready for v1.%d: %d of %d resources use an API or feature that v1.%d no longer supports.", tgt, res.Breaking, res.Scanned, tgt)
 	case res.Unchecked > 0 && res.Unchecked == res.Scanned:

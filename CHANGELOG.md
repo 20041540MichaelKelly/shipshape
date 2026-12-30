@@ -11,6 +11,8 @@
 - Custom resources, and alpha or beta versions without a rule, are counted as not
   checked. They used to count as ready. JSON reports have a new field for them,
   `summary.notChecked`.
+- A document that is indented as a whole is read like any other. Only its API version
+  was looked at before, not the fields inside, and it was not counted.
 
 ### Website
 

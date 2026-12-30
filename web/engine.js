@@ -458,15 +458,14 @@ function parseYaml(text, file) {
       }
     }
     if (!kind) continue;
+    // Indented is nested only when something above holds it. A document may be
+    // indented as a whole, and the items of a List stand on their own.
     var nested = false;
-    if (indent > 0) {
-      nested = true;
-      for (j = start - 1; j >= 0; j--) {
-        if (isDocSep(lines[j])) break;
-        li = lineInfo(lines[j]);
-        if (!li) continue;
-        if (li.content < indent) { if (/^["']?items["']?\s*:/.test(li.text)) nested = false; break; }
-      }
+    for (j = start - 1; indent > 0 && j >= 0; j--) {
+      if (isDocSep(lines[j])) break;
+      li = lineInfo(lines[j]);
+      if (!li) continue;
+      if (li.content < indent) { nested = !/^["']?items["']?\s*:/.test(li.text); break; }
     }
     if (kind === "List" && av.value === "v1") continue;
     var entries = nested ? [] : walkYaml(lines, start, end, indent);
