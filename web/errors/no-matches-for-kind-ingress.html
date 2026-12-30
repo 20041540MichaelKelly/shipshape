@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>no matches for kind &quot;Ingress&quot; in version &quot;extensions/v1beta1&quot;: how to fix it</title>
+<meta name="description" content="Kubernetes v1.22 removed extensions/v1beta1. The manifest before and after, and the fix when the error comes from Helm.">
+<link rel="canonical" href="https://shipshapek8s.com/errors/no-matches-for-kind-ingress">
+<meta property="og:title" content="no matches for kind &quot;Ingress&quot; in version &quot;extensions/v1beta1&quot;: how to fix it">
+<meta property="og:description" content="Kubernetes v1.22 removed extensions/v1beta1. The manifest before and after, and the fix when the error comes from Helm.">
+<meta property="og:image" content="https://shipshapek8s.com/card.png">
+<meta property="og:url" content="https://shipshapek8s.com/errors/no-matches-for-kind-ingress">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#13243a">
+<link rel="icon" href="/favicon.ico" sizes="48x48">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../site.css">
+</head>
+<body class="plain">
+<!-- Written by scripts/pages.js. Edit that, not this file. -->
+<header class="bar">
+  <a class="brand" href="../"><svg width="28" height="28" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="4" fill="#13243a"/><path d="M0 21q4-4 8 0t8 0 8 0 8 0v7a4 4 0 0 1-4 4H4a4 4 0 0 1-4-4z" fill="#a5321f"/><path d="M8 11.5l5.2 5.2L24 6" fill="none" stroke="#fff" stroke-width="3.4" stroke-linecap="square"/></svg>Shipshape</a>
+  <nav aria-label="Site"><a href="../">Check your cluster</a></nav>
+</header>
+<main class="text">
+<h1>No matches for kind Ingress in version extensions/v1beta1</h1>
+<p class="lede">The cluster is newer than the manifest. Kubernetes v1.22 removed <code>extensions/v1beta1</code> for Ingress. Use <code>networking.k8s.io/v1</code>, which works on v1.19 and later.</p>
+<pre class="said">error: resource mapping not found for name: "storefront" namespace: "" from "ingress.yaml": no matches for kind "Ingress" in version "extensions/v1beta1"
+ensure CRDs are installed first</pre>
+<p>Ignore the last line. Nothing is missing from the cluster, the version in the file is out of date. The same goes for <code>networking.k8s.io/v1beta1</code>, gone since v1.22.</p>
+
+<h2>How to fix it</h2>
+<p>The version line is not the only change. <code>serviceName</code> and <code>servicePort</code> become <code>service.name</code> and <code>service.port</code>, and every path needs a <code>pathType</code>.</p>
+<h3>Old, refused since v1.22</h3>
+<pre tabindex="0">apiVersion: extensions/v1beta1
+kind: Ingress
+metadata:
+  name: storefront
+spec:
+  rules:
+    - host: shop.example.com
+      http:
+        paths:
+          - path: /
+            backend:
+              serviceName: storefront
+              servicePort: 80</pre>
+<h3>New, works on v1.19 and later</h3>
+<pre tabindex="0">apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: storefront
+spec:
+  rules:
+    - host: shop.example.com
+      http:
+        paths:
+          - path: /
+            pathType: ImplementationSpecific
+            backend:
+              service:
+                name: storefront
+                port:
+                  number: 80</pre>
+<ul><li>A port with a name goes under <code>port.name</code>, one with a number under <code>port.number</code>.</li><li><code>ImplementationSpecific</code> keeps the matching you had. <code>Prefix</code> and <code>Exact</code> work the same with every controller, so switch to one of them once you have tested it.</li><li><code>spec.backend</code> is now called <code>spec.defaultBackend</code>.</li></ul>
+
+<h2>Let kubectl do it</h2>
+<p>The <code>convert</code> plugin rewrites a file for you. It is <a href="https://kubernetes.io/docs/reference/using-api/deprecation-guide/#migrate-to-non-deprecated-apis">a separate download</a> next to kubectl. Read the result before you use it: it also writes out defaults that you never set.</p>
+<pre class="said">kubectl convert -f ingress.yaml --output-version networking.k8s.io/v1</pre>
+
+<h2>When the error comes from Helm</h2>
+<p>If it says <code>unable to build kubernetes objects from current release manifest</code>, your chart may already be fine. The old version is in the copy of the last release that Helm keeps in the cluster. Helm's own <a href="https://github.com/helm/helm-mapkubeapis">mapkubeapis plugin</a> corrects that copy. Try it with <code>--dry-run</code> first.</p>
+<pre class="said">helm mapkubeapis RELEASE --namespace NAMESPACE --dry-run
+helm mapkubeapis RELEASE --namespace NAMESPACE</pre>
+<p>Then upgrade to a version of the chart that uses <code>networking.k8s.io/v1</code>. <a href="https://helm.sh/docs/topics/kubernetes_apis/">Helm explains why</a></p>
+
+<h2>Find the rest before they find you</h2>
+<p>A manifest that broke is rarely the only one. Paste yours, and Shipshape lists everything that stops working on the way to v1.35, with the line it is on.</p>
+<p><a class="button" href="../?from=1.21&amp;to=1.35&amp;via=error-ingress">Check all your manifests</a></p>
+<p class="quiet">Free, and it runs in your browser. Your YAML is never uploaded. There is also a <a href="https://github.com/marketplace/actions/shipshape-kubernetes-upgrade-checker">GitHub Action</a> that checks every pull request.</p>
+<p class="quiet">Tested on 30 December 2026: v1.34 answers the old manifest with this error, and v1.34 and v1.38 both accept the new one. <a href="https://kubernetes.io/docs/reference/using-api/deprecation-guide/#ingress-v122">Kubernetes: migration guide</a></p>
+</main>
+<footer class="foot">
+  <nav aria-label="Upgrade notes"><a href="../upgrade/1.33">Kubernetes 1.33</a><a href="../upgrade/1.34">Kubernetes 1.34</a><a href="../upgrade/1.35">Kubernetes 1.35</a><a href="../upgrade/1.36">Kubernetes 1.36</a><a href="../upgrade/1.37">Kubernetes 1.37</a><a href="../upgrade/1.38">Kubernetes 1.38</a><a href="../errors">Errors after an upgrade</a><a href="../eks-extended-support">EKS extended support costs</a></nav>
+  <nav aria-label="More"><a href="../terms">Terms</a><a href="../privacy">Privacy</a><a href="mailto:support@shipshapek8s.com">support@shipshapek8s.com</a></nav>
+  <p>Kubernetes and K8s are registered trademarks of The Linux Foundation. Shipshape is not affiliated with it, with AWS, or with the add-ons listed here.</p>
+</footer>
+</body>
+</html>

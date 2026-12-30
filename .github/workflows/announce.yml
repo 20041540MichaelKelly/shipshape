@@ -1,0 +1,35 @@
+name: Tell search engines
+# When the website changes, this passes its pages on to Bing and the other search
+# engines behind IndexNow. Google does not take part: it reads the sitemap.
+on:
+  push:
+    branches: [main]
+    paths: ["web/**"]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: announce
+  cancel-in-progress: true
+
+jobs:
+  announce:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Send the addresses in the sitemap
+        run: |
+          # The same files as the website, at an address without bot protection.
+          site=https://shipshape.mikelly1988.workers.dev
+          # Not a secret. It only proves that the sender can put files on the site.
+          proof=b899de50d422e571b19ce85da8db5f87
+          sleep 150 # Cloudflare publishes the change in the meantime
+          test "$(curl -fsS --retry 3 --max-time 20 "$site/$proof.txt")" = "$proof"
+          curl -fsS --retry 3 --max-time 20 "$site/sitemap.xml" | grep -oE '<loc>[^<]+' | cut -c6- | jq -R . | jq -s . > pages.json
+          echo "$(jq length pages.json) pages"
+          jq -n --arg proof "$proof" --slurpfile pages pages.json \
+            '{host: "shipshapek8s.com", key: $proof, keyLocation: "https://shipshapek8s.com/\($proof).txt", urlList: $pages[0]}' > body.json
+          code=$(curl -sS -o reply.txt -w '%{http_code}' --max-time 30 -H 'Content-Type: application/json' --data @body.json https://api.indexnow.org/indexnow)
+          echo "answer: $code"; cat reply.txt
+          # 200: taken. 202: taken, the key still has to be checked. 429: too soon.
+          case "$code" in 200|202|429) ;; *) exit 1 ;; esac

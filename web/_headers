@@ -3,7 +3,7 @@
 # blocks any attempt to send manifests anywhere. Scripts, styles and fonts
 # come from this site only, and inline script is blocked.
 /*
-  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'
   X-Content-Type-Options: nosniff
   X-Frame-Options: DENY
   Referrer-Policy: strict-origin-when-cross-origin
@@ -22,6 +22,10 @@
 /eks-extended-support
   Cache-Control: public, max-age=0, must-revalidate, no-transform
 /upgrade/*
+  Cache-Control: public, max-age=0, must-revalidate, no-transform
+/errors
+  Cache-Control: public, max-age=0, must-revalidate, no-transform
+/errors/*
   Cache-Control: public, max-age=0, must-revalidate, no-transform
 /404
   Cache-Control: public, max-age=0, must-revalidate, no-transform

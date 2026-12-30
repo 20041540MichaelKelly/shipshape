@@ -1,7 +1,7 @@
 # Use from another repository's .pre-commit-config.yaml:
 #
 #   - repo: https://github.com/20041540MichaelKelly/shipshape
-#     rev: v1.2.2
+#     rev: v1.2.3
 #     hooks:
 #       - id: shipshape
 #         args: [--current=1.30, --target=1.36]

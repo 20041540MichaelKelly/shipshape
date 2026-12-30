@@ -1,82 +1,79 @@
-# Shipshape
+# Shipshape: Kubernetes upgrade checker
 
 [![CI](https://github.com/20041540MichaelKelly/shipshape/actions/workflows/ci.yml/badge.svg)](https://github.com/20041540MichaelKelly/shipshape/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/20041540MichaelKelly/shipshape)](https://github.com/20041540MichaelKelly/shipshape/releases/latest)
 [![License: AGPL v3](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
-[![GitHub stars](https://img.shields.io/github/stars/20041540MichaelKelly/shipshape?style=social)](https://github.com/20041540MichaelKelly/shipshape/stargazers)
 
-Find what in your Kubernetes manifests stops working between the release you
-run and the release you are upgrading to: API versions that are no longer
-served, volume types the kubelet no longer mounts, and deprecated fields and
-annotations. Run it locally, as a pre-commit hook, or as a GitHub Action that
-fails a pull request on blockers.
+**See what a Kubernetes upgrade will break while it is still a pull request.**
 
-No dependencies beyond the Go standard library. Nothing leaves your machine.
-
-You can also [check a cluster in your browser](https://shipshapek8s.com). The
-website checks your add-ons as well, and sells an
-[Upgrade Pack](https://shipshapek8s.com/#pack): your upgrade as an ordered
-plan, with your manifests rewritten.
-
-**If Shipshape saves you a broken upgrade, please [give it a star ⭐](https://github.com/20041540MichaelKelly/shipshape/stargazers).**
-It is free, open source, and stars are how other teams find it.
-
-## GitHub Action
+Shipshape reads your manifests and tells you what stops working between the
+release you run and the one you are moving to, up to v1.38: API versions that are
+gone, volumes that no longer mount, and values that newer API servers refuse.
 
 ```yaml
 # .github/workflows/shipshape.yml
-name: Upgrade readiness
+name: Kubernetes upgrade check
 on: [pull_request]
+permissions:
+  contents: read
 jobs:
   shipshape:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: 20041540MichaelKelly/shipshape@v1
         with:
-          current: "1.24"
-          target: "1.33"
-          paths: |
-            k8s
-            deploy/rendered.yaml
+          current: "1.34"  # what your cluster runs
+          target: "1.37"   # what you are upgrading to
+          paths: k8s       # files or folders, one per line
 ```
 
-Findings appear as annotations on the changed files, and a full report is
-written to the job summary. The job fails when any resource would stop
-working at the target version.
+No account and no key. Your manifests stay on the runner.
+
+## What you get
+
+Every problem is marked on its line in the pull request, the job fails when
+something would break, and the job summary has the whole report. For a small shop
+on its way from v1.34 to v1.37 it says:
+
+> **Not ready for v1.37: 2 of 6 resources use an API or feature that v1.37 no longer supports.**
+>
+> | Status | Resource | Uses | Replace with |
+> |---|---|---|---|
+> | Breaks at v1.36 | Deployment/storefront | `gitRepo volume` | an emptyDir volume filled by an init container |
+> | Breaks at v1.36 | NetworkPolicy/allow-office | `CIDR with host bits or leading zeros` | the network address, for example 192.168.0.0/24 |
+> | Controller retired | Ingress/storefront | `Ingress NGINX annotations` | Gateway API (HTTPRoute) or another maintained Ingress controller |
+> | Deprecated since v1.33 | Endpoints/payments | `v1` | `discovery.k8s.io/v1 EndpointSlice` |
+
+Both of those breaks pass `kubectl apply` on v1.34, and neither has anything to do
+with an old `apiVersion`. No API version has been removed since v1.32. What breaks
+upgrades now sits inside the objects, so that is where Shipshape looks.
 
 | Input | Default | Meaning |
 |---|---|---|
 | `current` | required | Version the cluster runs now |
 | `target` | required | Version you are upgrading to |
-| `paths` | `.` | Files or directories, one per line |
+| `paths` | `.` | Files or folders, one per line |
 | `fail-on` | `blocker` | `blocker`, `deprecated` or `none` |
-| `pr-comment` | `false` | Post the report as one pull request comment (Team plan) |
-| `team-token` | empty | Team token, from a repository secret |
 
-The action runs in Docker, so it needs a Linux runner.
+The action runs in Docker, so it needs a Linux runner. Two more inputs,
+`pr-comment` and `team-token`, belong to a Team plan that is not on sale yet.
 
-### Team plan
+## Add-ons and the rest of the upgrade
 
-Not on sale yet. The inputs below do nothing without a Team token.
+Your own manifests are half of it. cert-manager, Istio, Argo CD and other add-ons
+each run on their own range of Kubernetes releases, and the action does not check
+those. The website does, for free:
+**[check your add-ons and manifests in the browser](https://shipshapek8s.com/?via=readme)**.
+What you paste is never uploaded.
 
-```yaml
-permissions:
-  contents: read
-  pull-requests: write
-steps:
-  - uses: actions/checkout@v4
-  - uses: 20041540MichaelKelly/shipshape@v1
-    with:
-      current: "1.24"
-      target: "1.33"
-      pr-comment: true
-      team-token: ${{ secrets.SHIPSHAPE_TOKEN }}
-```
+If you want the upgrade written out, the site sells an
+[Upgrade Pack](https://shipshapek8s.com/?via=readme#pack): the steps in order with
+the commands for EKS, GKE, AKS or kubeadm, the version each known add-on moves to,
+and your manifests rewritten. €99 once, for every cluster of one company.
 
-Team adds one pull request comment that is edited in place on every push, and
-`--format sarif` for GitHub code scanning. If the licence server cannot be
-reached the check still runs; only the comment is skipped.
+In the middle of an upgrade that went wrong? Here are the
+[errors and how to fix each one](https://shipshapek8s.com/errors).
 
 ## Command line
 
@@ -87,7 +84,7 @@ the [latest release](https://github.com/20041540MichaelKelly/shipshape/releases/
 your `PATH`. Each release includes a `SHA256SUMS` file. On Linux or macOS:
 
 ```sh
-VERSION=1.2.2 OS=linux ARCH=amd64   # or OS=darwin, ARCH=arm64
+VERSION=1.2.3 OS=linux ARCH=amd64   # or OS=darwin, ARCH=arm64
 curl -sSL https://github.com/20041540MichaelKelly/shipshape/releases/download/v$VERSION/shipshape_${VERSION}_${OS}_${ARCH}.tar.gz | tar -xz
 sudo mv shipshape_${VERSION}_${OS}_${ARCH}/shipshape /usr/local/bin/
 shipshape --version
@@ -126,7 +123,7 @@ read error.
 # .pre-commit-config.yaml
 repos:
   - repo: https://github.com/20041540MichaelKelly/shipshape
-    rev: v1.2.2
+    rev: v1.2.3
     hooks:
       - id: shipshape
         args: [--current=1.30, --target=1.36]
@@ -137,23 +134,16 @@ it from source with Go.
 
 ## What it checks
 
-### API versions
-
-Every core API removal in the official
+**API versions.** Every core API removal in the official
 [Deprecated API Migration Guide](https://kubernetes.io/docs/reference/using-api/deprecation-guide/),
-from v1.16 through v1.32, checked against releases up to v1.38, plus the
-`v1` Endpoints and ComponentStatus deprecations. When no single API version
-spans the upgrade (FlowSchema from 1.24 to 1.33, for example) it lists the
-steps to take.
+from v1.16 through v1.32, checked against releases up to v1.38, plus the `v1`
+Endpoints and ComponentStatus deprecations. When no single API version spans the
+upgrade (FlowSchema from 1.24 to 1.33, for example) it lists the steps to take.
 
-### Fields, volumes and annotations
-
-No core API version has been removed since v1.32. What breaks upgrades now
-is inside the objects, and most of it still passes `kubectl apply`: the API
-server accepts the object and the pod fails later. Shipshape reads every
-field of Pods, pod templates (Deployments, StatefulSets, DaemonSets, Jobs,
-CronJobs and the rest), PersistentVolumes, Services, Ingresses and
-IngressClasses, and reports the line of the field.
+**Fields, volumes and annotations.** Every field of Pods, pod templates
+(Deployments, StatefulSets, DaemonSets, Jobs, CronJobs and the rest),
+PersistentVolumes, Services, Ingresses and IngressClasses, with the line of the
+field.
 
 | Check | From | Result |
 |---|---|---|
@@ -176,7 +166,7 @@ Kustomization, kubeconfig, kind and component configuration files
 (`kubelet.config.k8s.io`, `kubeproxy.config.k8s.io` and similar) are
 recognised and left out of the counts, so they cannot inflate "ready".
 
-### What a "ready" verdict does and does not mean
+### What "ready" means, and what it does not
 
 - **Releases outside the rules.** The report says so when the target is
   newer than the last release the rules were checked against, or the current
@@ -193,155 +183,41 @@ recognised and left out of the counts, so they cannot inflate "ready".
   Live scans therefore miss old versions or flag ones already fixed, as the
   [Pluto FAQ](https://pluto.docs.fairwinds.com/faq/) explains. Checking the
   manifests you deploy, in the pull request that changes them, avoids both.
+- **Helm charts** have to be rendered with `helm template` first. Resources whose
+  apiVersion still contains `{{ }}` are counted as skipped.
 
-### Why this check exists
+General linters validate a manifest against one release. They do not ask whether it
+survives the way to another. In a study of 719 configuration defects from
+open-source Kubernetes projects, 58 were version incompatibilities that mostly led
+to crashes and outages, and the best of eight static analysis tools found 2% of
+that kind ([Zhang, Paul, d'Amorim and Rahman](https://arxiv.org/abs/2512.05062)).
 
-In a study of 719 configuration defects from open-source Kubernetes projects,
-Zhang, Paul, d'Amorim and Rahman list *version incompatibility* (an API
-Kubernetes no longer serves) as a category of its own, with 58 defects that
-mostly led to crashes and outages. Of the eight static analysis tools they
-evaluated, the best reached a recall of 0.02 on that category
-([Configuration Defects in Kubernetes](https://arxiv.org/abs/2512.05062)).
-General linters validate a manifest against one schema; they do not ask
-whether it survives the upgrade from the release you run to the one you
-want. That question is the whole of Shipshape.
+## Show that you are ready
 
-Helm charts must be rendered with `helm template` first. Resources whose
-apiVersion still contains `{{ }}` are counted as skipped.
-
-## Repository layout
-
-| Path | What it is |
-|---|---|
-| `web/` | The website: static files, no build step. |
-| `web/engine.js` | The checker as it runs in the browser. |
-| `web/pack/` | The add-on check, its tables and the example's finished plan. [Its own licence](web/pack/LICENSE.txt). |
-| `worker/index.mjs` | A Cloudflare Worker: checkout links, the page after paying, the lock on the Upgrade Pack, and Team licences. |
-| `scripts/pages.js` | Writes `web/upgrade/`, `web/eks-extended-support.html` and the sitemap from the tables. |
-| `scripts/releases.js` | Says which add-on and Kubernetes releases the tables are missing. |
-| `cmd/shipshape` | The CLI, also the GitHub Action entry point. |
-| `cmd/shipshape-server` | `keygen` makes the key that signs Team licences. The server in it is no longer used: the Worker does its job. |
-| `internal/check` | Parser, rules and reports. |
-| `internal/license` | Signing and verifying licences. |
-| `internal/server` | Part of the old server. |
-| `internal/ghcomment` | Pull request comment. |
-| `Dockerfile`, `action.yml` | The GitHub Action. |
-| `server.Dockerfile`, `fly.toml` | Deployment of the old server. |
-| `web/_headers`, `wrangler.jsonc` | Security headers and settings for Cloudflare. |
-
-## Running the shop (for the maintainer)
-
-Cloudflare publishes `main` to https://shipshapek8s.com. The buy buttons say
-that checkout is not open until the first two settings below exist, so nobody
-can pay for something that cannot be unlocked.
-
-1. **Stripe.** Create a product called Shipshape Upgrade Pack with a one-time
-   price of €99, and a Payment Link for it that redirects to
-   `https://shipshapek8s.com/claim?session_id={CHECKOUT_SESSION_ID}` after
-   payment. Give the link the metadata `shipshape_plan` = `pack`: that keeps
-   earlier purchases working if you replace the link later, for example to change
-   the price. Turn on [Managed Payments](https://docs.stripe.com/payments/managed-payments)
-   first and create the link with it, because it cannot be added to a link later.
-   Stripe is then the seller and handles VAT, receipts and disputes. The product
-   needs the tax code `txcd_10103001`, software as a service for business use.
-2. **Cloudflare.** Workers, shipshape, Settings, Variables and Secrets. Add the
-   key first and the link last, after step 3: the buy buttons open as soon as
-   both are there.
-
-   | Name | Type | Value |
-   |---|---|---|
-   | `PACK_CHECKOUT_URL` | Text | The Payment Link |
-   | `STRIPE_API_KEY` | Secret | A key with custom permissions: Read for Checkout Sessions, Payment Links, PaymentIntents, and Charges and Refunds. Nothing else |
-   | `SUPPORT_EMAIL` | Text | Optional, support@shipshapek8s.com if not set |
-   | `TEST_CHECKOUT` | Text | Never on the real site. Any value lets keys and links from Stripe's practice account work. Without it they count as not set, because there anyone can pay with a made-up card |
-   | `TEAM_CHECKOUT_URL` | Text | Only for the Team plan: a Payment Link with a monthly price |
-   | `SHIPSHAPE_PRIVATE_KEY` | Secret | Only for the Team plan. Its Stripe key also has to read Subscriptions, and Bot Fight Mode has to be off, because it stops the CLI from fetching licences. From `go run ./cmd/shipshape-server keygen`. The public key goes into `internal/license/license.go` |
-
-3. **Test it.** Allow promotion codes on the link, make a code for 100% off that
-   works once, and buy with it by opening the Payment Link itself. Stripe asks for no card and charges nothing, and
-   the page you land on has to unlock the site.
-4. **Before the first sale**, put your trading name and postal address in
-   `web/terms.html`. EU rules ask sellers for both.
-
-**A buyer lost their link.** Find the payment in Stripe and copy the id that
-starts with `cs_live_` from its `checkout.session.completed` event. Their link is
-`https://shipshapek8s.com/claim?session_id=` followed by that id.
-
-**Refunds.** Refund the payment in Stripe. The buyer's link then stops working, and
-browsers it opened are locked within a day. A partial refund changes nothing.
-
-**The Upgrade Pack's code** is in the private repository `shipshape-pack`, which
-Cloudflare publishes as a Worker of the same name without an address. Only the
-Worker in this repository can reach it, through the binding `PACK` in
-`wrangler.jsonc`.
-
-**An unlock link got out.** Find its reference, `SS-` and eight characters: it is
-on the buyer's page and in the first line of any copy of the Pack. In Cloudflare,
-open Storage, KV, `shipshape-unlocks`, and set the value of that key to `closed`.
-The link, and every browser it opened, stop working the next time they load the
-site. Then send the buyer a code for 100% off that works once. A buyer who needs more than 50 browsers
-gets there by deleting the key, which starts the count again.
-
-**Limits.** One visitor gets 30 purchase lookups a minute (`ratelimits` in
-`wrangler.jsonc`), because each is a request to Stripe, which allows only so
-many a second for the whole account.
-
-Each click on a buy button is one line in the Worker's logs, with the button it
-came from and nothing about the visitor.
-
-GitHub checks once a day that the site is up and that purchases can be unlocked
-(`.github/workflows/watch.yml`), and sends an email when that fails.
-
-**Keep the tables fresh.** The Pack is only worth its price while its add-on
-tables are right. CI runs `node scripts/releases.js` every Monday and fails when
-an add-on or Kubernetes has a release the tables do not know. To update: edit
-`web/pack/data.js` from each project's page, run `node scripts/pages.js`, then in
-the private repository `node build.mjs --example` and `node test/pack.js`, and
-here `node test/addons.js`.
-
-## Security
-
-See [SECURITY.md](SECURITY.md) for how untrusted pull request content, tokens
-and licences are handled, and how to report a problem.
-
-## Contributing
-
-Issues and pull requests are welcome, especially new rules when a Kubernetes
-release removes an API. See [CONTRIBUTING.md](CONTRIBUTING.md).
-
-## Development
-
-```sh
-go test ./...
-go build ./cmd/shipshape
+```md
+[![Kubernetes 1.37 ready](https://img.shields.io/badge/Kubernetes-1.37_ready-2f6f4f)](https://github.com/20041540MichaelKelly/shipshape)
 ```
 
-Rules live in two places that must match: `internal/check/rules.go` and
-`web/engine.js`, which runs the same check in the browser. API rules are
-`Rules` and `RULES`; field rules are `FieldRules` and `FIELD_RULES`, which
-is strict JSON so `go test` can compare it and print the JSON to paste when
-the two differ. `node test/web-engine.js` runs the browser engine against the
-same cases as the Go tests, including the shared `test/fields.yaml`.
-`node test/addons.js` tests the add-on check and `node test/worker.mjs` the
-checkout and the lock on the Upgrade Pack.
+[![Kubernetes 1.37 ready](https://img.shields.io/badge/Kubernetes-1.37_ready-2f6f4f)](https://github.com/20041540MichaelKelly/shipshape)
 
-To see the site with its real headers, run `npx wrangler dev`.
+## Help, security and contributing
 
-When a new Kubernetes release comes out, read its section of the Deprecated
-API Migration Guide, add a `Rule` for each removal (in both files), then raise
-`VerifiedThrough` in `rules.go`, `VERIFIED_THROUGH` and `MAX_VER` in
-`web/engine.js`. Add its dates and checks to `web/pack/data.js` and its intro to
-`scripts/pages.js`.
+Something missing or wrong? [Open an issue](https://github.com/20041540MichaelKelly/shipshape/issues/new/choose),
+ideally with the smallest manifest that shows it. How untrusted pull requests are
+handled, and how to report a problem in private, is in [SECURITY.md](SECURITY.md).
+New rules are welcome: [CONTRIBUTING.md](CONTRIBUTING.md) explains how.
+
+If Shipshape saved you a broken upgrade, a
+[star](https://github.com/20041540MichaelKelly/shipshape/stargazers) helps other
+teams find it.
 
 ## Licence
 
 Shipshape is free software under the [GNU Affero General Public License v3.0](LICENSE).
-You can use, change and share it. If you run a modified version as a network
-service, you must offer its source to that service's users. The optional Team
-plan features in this repository are covered by the same licence.
+The licence covers Shipshape itself, not the manifests you check with it. If you run
+a modified version as a network service, you must offer its source to that service's
+users.
 
-One directory is not: `web/pack/`, the add-on tables and the check that uses them,
-has [its own licence](web/pack/LICENSE.txt). The Upgrade Pack is not in this
-repository and is sold at https://shipshapek8s.com.
-
-If it helps you, a [star on GitHub](https://github.com/20041540MichaelKelly/shipshape/stargazers) is the best thanks.
+One directory is not open source: `web/pack/`, the add-on tables and the check that
+uses them, has [its own licence](web/pack/LICENSE.txt). The Upgrade Pack is not in
+this repository.
