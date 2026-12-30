@@ -12,10 +12,16 @@
   // Cloudflare builds a preview of every pull request. Checkout is closed there
   // unless the preview gets settings of its own.
   "previews": {},
+  // At most 30 purchase or licence lookups a minute for one visitor, because
+  // each one is a request to Stripe.
+  "ratelimits": [
+    { "name": "LOOKUPS", "namespace_id": "4101", "simple": { "limit": 30, "period": 60 } }
+  ],
   // Keep the lines the Worker writes, not the address of every request:
   // the address of a claim page unlocks a purchase.
   "observability": {
     "enabled": true,
+    "redact_query_string": true,
     "logs": { "enabled": true, "invocation_logs": false }
   }
 }

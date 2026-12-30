@@ -242,18 +242,21 @@ can pay for something that cannot be unlocked.
    first and create the link with it, because it cannot be added to a link later.
    Stripe is then the seller and handles VAT, receipts and disputes. The product
    needs the tax code `txcd_10103001`, software as a service for business use.
-2. **Cloudflare.** Workers, shipshape, Settings, Variables and Secrets:
+2. **Cloudflare.** Workers, shipshape, Settings, Variables and Secrets. Add the
+   key first and the link last, after step 3: the buy buttons open as soon as
+   both are there.
 
    | Name | Type | Value |
    |---|---|---|
    | `PACK_CHECKOUT_URL` | Text | The Payment Link |
    | `STRIPE_API_KEY` | Secret | A key with custom permissions: Read for Checkout Sessions, Payment Links, PaymentIntents, and Charges and Refunds. Nothing else |
    | `SUPPORT_EMAIL` | Text | Optional, support@shipshapek8s.com if not set |
+   | `TEST_CHECKOUT` | Text | Never on the real site. Any value lets keys and links from Stripe's practice account work. Without it they count as not set, because there anyone can pay with a made-up card |
    | `TEAM_CHECKOUT_URL` | Text | Only for the Team plan: a Payment Link with a monthly price |
    | `SHIPSHAPE_PRIVATE_KEY` | Secret | Only for the Team plan. Its Stripe key also has to read Subscriptions, and Bot Fight Mode has to be off, because it stops the CLI from fetching licences. From `go run ./cmd/shipshape-server keygen`. The public key goes into `internal/license/license.go` |
 
 3. **Test it.** Allow promotion codes on the link, make a code for 100% off that
-   works once, and buy with it. Stripe asks for no card and charges nothing, and
+   works once, and buy with it by opening the Payment Link itself. Stripe asks for no card and charges nothing, and
    the page you land on has to unlock the site.
 4. **Before the first sale**, put your trading name and postal address in
    `web/terms.html`. EU rules ask sellers for both.
@@ -264,6 +267,10 @@ starts with `cs_live_` from its `checkout.session.completed` event. Their link i
 
 **Refunds.** Refund the payment in Stripe. The buyer's link then stops working.
 A partial refund changes nothing.
+
+**Limits.** One visitor gets 30 purchase lookups a minute (`ratelimits` in
+`wrangler.jsonc`), because each is a request to Stripe, which allows only so
+many a second for the whole account.
 
 Each click on a buy button is one line in the Worker's logs, with the button it
 came from and nothing about the visitor.

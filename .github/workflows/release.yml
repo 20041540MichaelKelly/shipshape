@@ -27,14 +27,15 @@ jobs:
     env:
       TAG: ${{ inputs.tag || github.event.release.tag_name || github.ref_name }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.tag || github.ref }}
           fetch-depth: 0
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
           go-version: "1.27"
           check-latest: true
+          cache: false # what is published is always built from scratch
       - run: go test ./...
       - name: Build the CLI for Linux, macOS and Windows
         run: |

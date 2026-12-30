@@ -18,6 +18,9 @@
 //                          the Team plan Subscriptions
 //   SHIPSHAPE_PRIVATE_KEY  secret, Team plan only: from shipshape keygen
 //   SUPPORT_EMAIL          shown when something needs a person
+//   TEST_CHECKOUT          any value lets Stripe's practice keys and links work.
+//                          Never on the real site
+//   LOOKUPS                rate limit, from wrangler.jsonc
 
 const DAY = 86400;
 const PACK_DAYS = 365;
@@ -29,7 +32,7 @@ export default {
     const url = new URL(request.url), path = url.pathname.replace(/\/+$/, "") || "/";
     try {
       if (path === "/buy/pack" || path === "/buy/team") return get(request) || buy(url, env, path.slice(5));
-      if (path === "/claim") return get(request) || await claim(url, env, request.headers.get("Cookie") || "");
+      if (path === "/claim") return get(request) || await claim(url, env, request.headers);
       if (path === "/v1/license") return await licence(request, env);
     } catch (e) {
       console.log(JSON.stringify({ event: "error", path, message: String(e && e.message) }));
@@ -40,6 +43,22 @@ export default {
   }
 };
 
+// In Stripe's practice account anyone can "pay" with a made-up card. So its keys
+// (rk_test_...) and links (/test_...) count as not set, or a mix-up between the
+// two accounts would give the Pack away.
+function setting(env, name) {
+  const value = (env[name] || "").trim();
+  return /[_/]test_/.test(value) && !env.TEST_CHECKOUT ? "" : value;
+}
+// Every lookup is a request to Stripe, which allows only so many a second for
+// the whole account. This keeps one visitor from using them all up.
+async function tooMany(env, headers) {
+  const ip = headers.get("CF-Connecting-IP") || "";
+  // One IPv6 connection owns a whole /64, so that part of the address counts.
+  const who = ip.includes(":") ? ip.split(":").slice(0, 4).join(":") : ip;
+  return !!env.LOOKUPS && !(await env.LOOKUPS.limit({ key: who || "unknown" })).success;
+}
+
 function get(request) {
   return request.method === "GET" || request.method === "HEAD" ? null : new Response("method not allowed\n", { status: 405, headers: { Allow: "GET, HEAD" } });
 }
@@ -48,7 +67,7 @@ function get(request) {
 
 function buy(url, env, plan) {
   // Never take money before the page that unlocks the purchase can work.
-  const ready = env.STRIPE_API_KEY && (plan === "pack" || env.SHIPSHAPE_PRIVATE_KEY);
+  const ready = setting(env, "STRIPE_API_KEY") && (plan === "pack" || env.SHIPSHAPE_PRIVATE_KEY);
   const link = ready ? checkout(env, plan) : null, from = (url.searchParams.get("from") || "").replace(/[^a-z0-9-]/gi, "").slice(0, 40);
   // One line per click, with no visitor details: enough to see which button sells.
   console.log(JSON.stringify({ event: "buy", plan, from, open: !!link }));
@@ -58,18 +77,19 @@ function buy(url, env, plan) {
   return new Response(null, { status: 302, headers: { Location: to.href, "Cache-Control": "no-store" } });
 }
 function checkout(env, plan) {
-  const link = plan === "team" ? env.TEAM_CHECKOUT_URL : env.PACK_CHECKOUT_URL;
-  return link && /^https:\/\//.test(link.trim()) ? link.trim() : null;
+  const link = setting(env, plan === "team" ? "TEAM_CHECKOUT_URL" : "PACK_CHECKOUT_URL");
+  return /^https:\/\//.test(link) ? link : null;
 }
 
 /* After paying */
 
-async function claim(url, env, cookies) {
-  const id = url.searchParams.get("session_id") || "";
+async function claim(url, env, headers) {
+  const id = url.searchParams.get("session_id") || "", cookies = headers.get("Cookie") || "";
   if (!/^cs_(live|test)_[A-Za-z0-9]{10,250}$/.test(id)) return page(env, 400, "This link is not complete", `<p>Use the whole link from the page you saw after paying. It contains <code>session_id=cs_</code> and a long code.</p>${help(env)}`);
-  if (!env.STRIPE_API_KEY) return unavailable(env);
+  if (!setting(env, "STRIPE_API_KEY")) return unavailable(env);
+  if (await tooMany(env, headers)) return page(env, 429, "Too many tries", `<p>Wait a minute, then open the link again.</p>${help(env)}`);
   const { status, body: s } = await purchase(env, id);
-  if (status === 404) return page(env, 404, "We cannot find this purchase", `<p>Check that you copied the whole link.</p>${help(env)}`);
+  if (status === 404 || (s.livemode === false && !env.TEST_CHECKOUT)) return page(env, 404, "We cannot find this purchase", `<p>Check that you copied the whole link.</p>${help(env)}`);
   if (status !== 200) return unavailable(env);
 
   const plan = planOf(env, s);
@@ -156,11 +176,12 @@ function sameLink(a, b) {
 
 async function licence(request, env) {
   if (request.method !== "POST") return new Response("method not allowed\n", { status: 405, headers: { Allow: "POST" } });
-  if (!env.SHIPSHAPE_PRIVATE_KEY || !env.STRIPE_API_KEY) return text(503, "licences are not available");
+  if (!env.SHIPSHAPE_PRIVATE_KEY || !setting(env, "STRIPE_API_KEY")) return text(503, "licences are not available");
   const token = /^Bearer\s+(\S+)$/.exec(request.headers.get("Authorization") || "");
   if (!token) return text(401, "missing bearer token");
   const claim = await readTeamToken(env, token[1]);
   if (!claim) return text(401, "unknown token");
+  if (await tooMany(env, request.headers)) return text(429, "too many requests, try again in a minute");
   const sub = await subscription(env, claim.s);
   if (!sub) return text(503, "could not check the subscription, try again");
   if (sub.version !== claim.v) return text(401, "this token has been replaced");
@@ -204,7 +225,7 @@ async function keys(env) {
 /* Small things */
 
 async function stripe(env, path) {
-  const r = await fetch("https://api.stripe.com/v1/" + path, { headers: { Authorization: "Bearer " + env.STRIPE_API_KEY.trim() } });
+  const r = await fetch("https://api.stripe.com/v1/" + path, { headers: { Authorization: "Bearer " + setting(env, "STRIPE_API_KEY") } });
   const body = await r.json().catch(() => ({}));
   if (!r.ok && r.status !== 404) console.log(JSON.stringify({ event: "stripe", status: r.status, code: body.error && (body.error.code || body.error.type) }));
   return { status: r.status, body };
