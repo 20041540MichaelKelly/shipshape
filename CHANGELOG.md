@@ -4,6 +4,12 @@
 
 ### Website
 
+- The Upgrade Pack's code is no longer part of the page or of this repository. The
+  server sends it only to a browser with a paid order.
+- For your own cluster the page now shows the first part of the plan and the
+  outline of the rest. The example still shows a finished plan and rewritten
+  manifests.
+- An unlock link opens 50 browsers. A refund locks them again within a day.
 - Keys and links from Stripe's practice account no longer open checkout or
   unlock anything on the real site.
 - Helm charts that Shipshape has no data for are named as not checked, instead of

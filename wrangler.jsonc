@@ -9,9 +9,21 @@
   // Checkout links and keys are set in the Cloudflare dashboard, not here.
   // keep_vars stops a deploy from clearing them.
   "keep_vars": true,
-  // Cloudflare builds a preview of every pull request. Checkout is closed there
-  // unless the preview gets settings of its own.
+  // Every version and preview has an address of its own unless this is off. The
+  // versions from before 31 December 2026 still contain the Upgrade Pack, so
+  // leave it off. The first address is only for the daily check (watch.yml).
+  "workers_dev": true,
+  "preview_urls": false,
   "previews": {},
+  // The Upgrade Pack is in a Worker of its own that has no address. This is the
+  // only way in, and worker/index.mjs only uses it for a paid order.
+  "services": [
+    { "binding": "PACK", "service": "shipshape-pack" }
+  ],
+  // How many browsers each unlock link has opened.
+  "kv_namespaces": [
+    { "binding": "UNLOCKS", "id": "b4b4de36f2274285a961eabd5b2fbc7e" }
+  ],
   // At most 30 purchase or licence lookups a minute for one visitor, because
   // each one is a request to Stripe.
   "ratelimits": [

@@ -28,8 +28,8 @@ jobs:
           node-version: "22"
       - name: Test the in-browser engine on the website
         run: node test/web-engine.js
-      - name: Test the Upgrade Pack
-        run: node test/pack.js
+      - name: Test the add-on check, the outline and the example
+        run: node test/addons.js
       - name: Test the checkout
         run: node test/worker.mjs
       - name: Check the generated pages are up to date

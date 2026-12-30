@@ -8,7 +8,7 @@ Thanks for helping. Bug reports, new rules and fixes are all welcome.
 git clone https://github.com/20041540MichaelKelly/shipshape
 cd shipshape
 go test ./...
-node test/web-engine.js && node test/pack.js && node test/worker.mjs
+node test/web-engine.js && node test/addons.js && node test/worker.mjs
 go run ./cmd/shipshape --current 1.24 --target 1.33 testdata
 ```
 
@@ -56,5 +56,6 @@ Security problems should not go in public issues. See [SECURITY.md](SECURITY.md)
 Shipshape is licensed under the GNU AGPL v3.0. By contributing you agree that
 your contribution is licensed under the same terms.
 
-The Upgrade Pack in `web/pack/` is not open source. If you find a mistake there,
-please open an issue instead of a pull request.
+The add-on tables in `web/pack/` are not open source, and the Upgrade Pack is not
+in this repository. If you find a mistake in either, please open an issue instead
+of a pull request.
