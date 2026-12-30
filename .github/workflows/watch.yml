@@ -38,9 +38,9 @@ jobs:
           pack=$(curl -s --retry 3 --retry-all-errors --max-time 20 "$site/pack/pack.js")
           echo "pack: ${#pack} characters"
           test "$pack" = 'var SHIPSHAPE_ORDER = {"state":"locked"};'
-          # The Worker that holds it has no address, and neither have the
-          # versions of the site from when it was still a public file.
-          for closed in shipshape-pack 82629896-shipshape; do
+          # The Worker that holds it has no address. Neither have earlier
+          # versions of the site and the previews of its branches.
+          for closed in shipshape-pack 82629896-shipshape upgrade-pack-shipshape; do
             code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 "https://$closed.mikelly1988.workers.dev/pack/pack.js" || true)
             echo "$closed: $code"
             test "$code" != 200
