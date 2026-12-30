@@ -9,6 +9,11 @@
   link opens the website with the same two versions chosen. JSON, SARIF and
   annotations are as they were.
 
+### GitHub Action
+
+- Its description on the GitHub Marketplace now says that it finds fields newer API
+  servers refuse, not only old API versions.
+
 ### Website
 
 - Nineteen pages about errors people meet after an upgrade, each with the fix. The

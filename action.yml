@@ -1,5 +1,5 @@
 name: "Shipshape: Kubernetes upgrade checker"
-description: Finds deprecated and removed Kubernetes APIs in your manifests before an upgrade, and fails the pull request.
+description: "Finds what a Kubernetes upgrade will break in your manifests: removed and deprecated APIs, and fields newer servers refuse"
 branding:
   icon: check-circle
   color: blue
