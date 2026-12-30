@@ -37,6 +37,8 @@ h3{font-weight:600;font-size:1.0625rem;line-height:1.35}
 a{color:var(--link);text-underline-offset:.16em}
 code,pre{font-family:var(--mono)}
 code{font-size:.86em;overflow-wrap:anywhere}
+/* Names such as spec.securityContext.seLinuxChangePolicy are wider than a phone. */
+p,h3{overflow-wrap:anywhere}
 button,select,input,textarea{font:inherit;color:inherit}
 button{cursor:pointer}
 :focus-visible{outline:3px solid var(--signal);outline-offset:2px}

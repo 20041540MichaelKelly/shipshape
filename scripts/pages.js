@@ -105,8 +105,8 @@ ${checks.length ? `<h2>What to check on the cluster</h2>
 <h2>How long v1.${n} is supported</h2>
 <p>The Kubernetes project ${today > D.eol[n] ? "stopped patching" : "patches"} v1.${n} ${today > D.eol[n] ? "on" : "until"} ${date(D.eol[n])}. ${ends ? `On Amazon EKS standard support ${today >= ends[0] ? "ended" : "ends"} on ${date(ends[0])}. ${today >= ends[0] ? "Since then" : "After that"} a cluster costs ${money(extra)} more a month, until AWS upgrades it on ${date(ends[1])}. ${src(eks.src, "AWS dates")}` : `Amazon EKS does not offer it yet. The newest release there is v1.${Math.max(...Object.keys(eks.dates))}.`}</p>
 
-<h2>Have the whole upgrade planned</h2>
-<p>Paste your manifests and your Helm releases, and Shipshape shows what stops working for free. The <a href="${up}#pack">Upgrade Pack</a> turns that into a plan: every step in order with its command, the version each add-on moves to, and your manifests rewritten.</p>
+<h2>Have your upgrade planned</h2>
+<p>Paste your manifests and your Helm releases, and Shipshape shows what stops working for free. The <a href="${up}#pack">Upgrade Pack</a> turns that into a plan: the steps in order, the commands for your platform, the version each known add-on moves to, and your manifests rewritten.</p>
 <p><a class="button" href="${up}?from=1.${n - 1}&amp;to=1.${n}">Check your cluster for this upgrade</a></p>`
   });
 }
@@ -146,8 +146,8 @@ aws eks describe-cluster --name CLUSTER \\
 <pre tabindex="0">aws eks update-cluster-config --name CLUSTER \\
   --upgrade-policy supportType=STANDARD</pre>
 
-<h2>Have the whole upgrade planned</h2>
-<p>The <a href="${up}#pack">Shipshape Upgrade Pack</a> costs €99 once, about what extended support adds to one cluster's bill in nine days. It gives you every step in order with its command, the version each add-on moves to, and your manifests rewritten.</p>
+<h2>Have your upgrade planned</h2>
+<p>The <a href="${up}#pack">Shipshape Upgrade Pack</a> costs €99 once, about what extended support adds to one cluster's bill in nine days. It gives you the steps in order, the commands for your platform, the version each known add-on moves to, and your manifests rewritten.</p>
 <p><a class="button" href="${up}?from=1.${paying[paying.length - 1]}&amp;to=1.${stop}&amp;platform=eks">Check your cluster first, for free</a></p>`
   });
 }

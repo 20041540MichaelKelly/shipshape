@@ -15,7 +15,7 @@ No dependencies beyond the Go standard library. Nothing leaves your machine.
 
 You can also [check a cluster in your browser](https://shipshapek8s.com). The
 website checks your add-ons as well, and sells an
-[Upgrade Pack](https://shipshapek8s.com/#pack): the whole upgrade as an ordered
+[Upgrade Pack](https://shipshapek8s.com/#pack): your upgrade as an ordered
 plan, with your manifests rewritten.
 
 **If Shipshape saves you a broken upgrade, please [give it a star ⭐](https://github.com/20041540MichaelKelly/shipshape/stargazers).**
@@ -57,6 +57,8 @@ working at the target version.
 The action runs in Docker, so it needs a Linux runner.
 
 ### Team plan
+
+Not on sale yet. The inputs below do nothing without a Team token.
 
 ```yaml
 permissions:

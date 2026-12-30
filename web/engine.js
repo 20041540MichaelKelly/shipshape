@@ -21,7 +21,7 @@ var RULES = [
   R("extensions/v1beta1", ["ReplicaSet"], 16, "apps/v1", 9, "spec.selector is now required and immutable.", true),
   R("apps/v1beta1", ["ReplicaSet"], 16, "apps/v1", 9, "spec.selector is now required and immutable.", true),
   R("apps/v1beta2", ["ReplicaSet"], 16, "apps/v1", 9, "spec.selector is now required and immutable.", true),
-  R("extensions/v1beta1", ["PodSecurityPolicy"], 16, "policy/v1beta1", 10, ""),
+  R("extensions/v1beta1", ["PodSecurityPolicy"], 16, "policy/v1beta1", 10, "policy/v1beta1 works up to v1.24. From v1.25 PodSecurityPolicy is gone and nothing replaces it: move to Pod Security Admission (namespace labels) or a policy engine such as Kyverno or Gatekeeper."),
   // v1.22
   R("admissionregistration.k8s.io/v1beta1", ["MutatingWebhookConfiguration", "ValidatingWebhookConfiguration"], 22, "admissionregistration.k8s.io/v1", 16, "sideEffects and admissionReviewVersions become required. failurePolicy defaults to Fail, matchPolicy to Equivalent, timeoutSeconds to 10. Webhook names must be unique.", true),
   R("apiextensions.k8s.io/v1beta1", ["CustomResourceDefinition"], 22, "apiextensions.k8s.io/v1", 16, "A structural schema is required for every version. version, validation, subresources and additionalPrinterColumns move under spec.versions. JSONPath is renamed jsonPath. preserveUnknownFields: true is not allowed.", true),
