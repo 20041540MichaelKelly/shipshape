@@ -10,6 +10,9 @@
   outline of the rest. The example still shows a finished plan and rewritten
   manifests.
 - An unlock link opens 50 browsers. A refund locks them again within a day.
+- A saved copy of the Upgrade Pack does not run on another site or after the 12
+  months.
+- An add-on that is too new for the cluster is no longer told to move up.
 - Keys and links from Stripe's practice account no longer open checkout or
   unlock anything on the real site.
 - Helm charts that Shipshape has no data for are named as not checked, instead of
