@@ -29,7 +29,7 @@
 <p class="quiet">Free, and it runs in your browser. Your YAML is never uploaded.</p>
 
 <h2>What stops working in your manifests</h2>
-<p>Nothing that Shipshape knows of. v1.35 removes no API version. The last release that did was v1.32.</p>
+<p>Nothing that Shipshape knows of. v1.35 removes no API version that clusters serve by default. The last release that did was v1.32.</p>
 
 <h2>What to check on the cluster</h2>
 <ul class="notes"><li><h3>Check every node uses cgroup v2</h3><p>From v1.35 the kubelet does not start on a cgroup v1 node. failCgroupV1: false in the kubelet configuration buys time, and support is planned to go completely. <a href="https://kubernetes.io/blog/2025/12/17/kubernetes-v1-35-release/">Source</a></p></li><li><h3>Remove the --pod-infra-container-image kubelet flag</h3><p>v1.35 removed it. This only affects custom node images and extra kubelet arguments. <a href="https://docs.aws.amazon.com/eks/latest/userguide/kubernetes-versions-standard.html">Source</a></p></li><li><h3>Check whether kube-proxy runs in ipvs mode</h3><p>ipvs mode is deprecated from v1.35, expected to be off by default by v1.40 and gone by v1.43. It still works. Plan a move to nftables mode. <a href="https://kubernetes.io/blog/2026/08/26/kubernetes-v1-37-release/">Source</a></p></li><li><h3>Check Fluent Bit filters on Fargate</h3><p>Fargate on v1.35 and later writes non-ASCII characters in logs as \uXXXX. Filters that match those characters need updating. <a href="https://docs.aws.amazon.com/eks/latest/userguide/kubernetes-versions-standard.html">Source</a></p></li></ul>

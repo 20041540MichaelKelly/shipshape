@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Errors after a Kubernetes upgrade, and how to fix them</title>
-<meta name="description" content="Every API version Kubernetes has removed since v1.16 and what to use instead, plus the values newer releases refuse. Each with the error, the fix and an example.">
+<meta name="description" content="The API versions Kubernetes has removed since v1.16 and what to use instead, plus the values newer releases refuse. Each with the error, the fix and an example.">
 <link rel="canonical" href="https://shipshapek8s.com/errors">
 <meta property="og:title" content="Errors after a Kubernetes upgrade, and how to fix them">
-<meta property="og:description" content="Every API version Kubernetes has removed since v1.16 and what to use instead, plus the values newer releases refuse. Each with the error, the fix and an example.">
+<meta property="og:description" content="The API versions Kubernetes has removed since v1.16 and what to use instead, plus the values newer releases refuse. Each with the error, the fix and an example.">
 <meta property="og:image" content="https://shipshapek8s.com/card.png">
 <meta property="og:url" content="https://shipshapek8s.com/errors">
 <meta name="twitter:card" content="summary_large_image">
@@ -32,8 +32,14 @@
 <ul class="notes"><li><h3><a href="./errors/must-not-have-bits-set-beyond-the-prefix-length">Must not have bits set beyond the prefix length</a></h3><p>From v1.36 Kubernetes refuses a CIDR value whose address is not the start of its range, such as 203.0.113.9/28. Older releases took the same file.</p></li><li><h3><a href="./errors/git-repo-volume-plugin-has-been-disabled">git-repo volume plugin has been disabled</a></h3><p>Pods with a gitRepo volume no longer start. The message says that a feature gate brings the volume back. From v1.36 that is no longer true.</p></li><li><h3><a href="./errors/apiversion-must-specify-api-group">apiVersion must specify API group</a></h3><p>Since v1.34 Kubernetes refuses an autoscaler that does not say which API group its target belongs to.</p></li><li><h3><a href="./errors/cannot-use-tz-or-cron-tz-in-schedule">Cannot use TZ or CRON_TZ in schedule</a></h3><p>Since v1.29 Kubernetes refuses a CronJob that has its time zone inside the schedule. There is a field for it.</p></li></ul>
 
 <h2>No matches for kind: API versions that are gone</h2>
-<p>These are all the versions that Kubernetes has removed from its own API since v1.16. The last one went in v1.32. <a href="https://kubernetes.io/docs/reference/using-api/deprecation-guide/">Source</a></p>
-<ul class="notes"><li><h3><a href="./errors/no-matches-for-kind-flowschema">FlowSchema, PriorityLevelConfiguration</a></h3><p><code>flowcontrol.apiserver.k8s.io/v1beta1</code> (gone since v1.26), <code>flowcontrol.apiserver.k8s.io/v1beta2</code> (gone since v1.29) and <code>flowcontrol.apiserver.k8s.io/v1beta3</code> (gone since v1.32). Use <code>flowcontrol.apiserver.k8s.io/v1</code>.</p></li>
+<p>These are the stable and beta versions that Kubernetes has removed from its own API since v1.16. The last one that clusters served by default went in v1.32. <a href="https://kubernetes.io/docs/reference/using-api/deprecation-guide/">Source</a></p>
+<ul class="notes"><li><h3>DeviceClass</h3><p><code>resource.k8s.io/v1beta1</code> (gone since v1.38). Use <code>resource.k8s.io/v1</code>.</p></li>
+<li><h3>ResourceClaim, ResourceClaimTemplate</h3><p><code>resource.k8s.io/v1beta1</code> (gone since v1.38). Use <code>resource.k8s.io/v1</code>.</p></li>
+<li><h3>ResourceSlice</h3><p><code>resource.k8s.io/v1beta1</code> (gone since v1.38). Use <code>resource.k8s.io/v1</code>.</p></li>
+<li><h3>IPAddress, ServiceCIDR</h3><p><code>networking.k8s.io/v1beta1</code> (gone since v1.37). Use <code>networking.k8s.io/v1</code>.</p></li>
+<li><h3>VolumeAttributesClass</h3><p><code>storage.k8s.io/v1beta1</code> (gone since v1.37). Use <code>storage.k8s.io/v1</code>.</p></li>
+<li><h3>ValidatingAdmissionPolicy, ValidatingAdmissionPolicyBinding</h3><p><code>admissionregistration.k8s.io/v1beta1</code> (gone since v1.34). Use <code>admissionregistration.k8s.io/v1</code>.</p></li>
+<li><h3><a href="./errors/no-matches-for-kind-flowschema">FlowSchema, PriorityLevelConfiguration</a></h3><p><code>flowcontrol.apiserver.k8s.io/v1beta1</code> (gone since v1.26), <code>flowcontrol.apiserver.k8s.io/v1beta2</code> (gone since v1.29) and <code>flowcontrol.apiserver.k8s.io/v1beta3</code> (gone since v1.32). Use <code>flowcontrol.apiserver.k8s.io/v1</code>.</p></li>
 <li><h3>CSIStorageCapacity</h3><p><code>storage.k8s.io/v1beta1</code> (gone since v1.27). Use <code>storage.k8s.io/v1</code>.</p></li>
 <li><h3><a href="./errors/no-matches-for-kind-horizontalpodautoscaler">HorizontalPodAutoscaler</a></h3><p><a href="./errors/no-matches-for-kind-horizontalpodautoscaler-v2beta1"><code>autoscaling/v2beta1</code></a> (gone since v1.25) and <code>autoscaling/v2beta2</code> (gone since v1.26). Use <code>autoscaling/v2</code>.</p></li>
 <li><h3><a href="./errors/no-matches-for-kind-cronjob">CronJob</a></h3><p><code>batch/v1beta1</code> (gone since v1.25). Use <code>batch/v1</code>.</p></li>
@@ -64,7 +70,7 @@
 <li><h3><a href="./errors/no-matches-for-kind-statefulset">StatefulSet</a></h3><p><code>apps/v1beta1</code> (gone since v1.16) and <code>apps/v1beta2</code> (gone since v1.16). Use <code>apps/v1</code>.</p></li></ul>
 
 <h2>What if the kind is not in this list?</h2>
-<p>Then it does not belong to Kubernetes itself, and the hint in the error is right: the operator that defines it is not installed, or it moved to a newer version of its own. Look at which versions the cluster knows:</p>
+<p>Then it is an alpha version, which can go in any release, or it does not belong to Kubernetes itself. In that case the hint in the error is right: the operator that defines it is not installed, or it moved to a newer version of its own. Look at which versions the cluster knows:</p>
 <pre class="said">kubectl api-resources | grep -i KIND</pre>
 </main>
 <footer class="foot">

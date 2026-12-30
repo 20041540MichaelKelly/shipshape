@@ -5,8 +5,9 @@
 var MIN_VER = 15, MAX_VER = 38;
 // Rules cover removals from FIRST_COVERED through VERIFIED_THROUGH (keep in step with rules.go).
 var FIRST_COVERED = 16, VERIFIED_THROUGH = 38;
-function R(av, kinds, removed, repl, since, notes, manual) {
-  return { av: av, kinds: kinds, removed: removed, repl: repl, since: since, notes: notes || "", manual: !!manual };
+// optional: a version that a cluster serves only where someone switched it on.
+function R(av, kinds, removed, repl, since, notes, manual, optional) {
+  return { av: av, kinds: kinds, removed: removed, repl: repl, since: since, notes: notes || "", manual: !!manual, optional: !!optional };
 }
 var RULES = [
   // v1.16
@@ -55,8 +56,24 @@ var RULES = [
   // v1.29
   R("flowcontrol.apiserver.k8s.io/v1beta2", ["FlowSchema", "PriorityLevelConfiguration"], 29, "flowcontrol.apiserver.k8s.io/v1beta3", 26, "spec.limited.assuredConcurrencyShares is renamed spec.limited.nominalConcurrencyShares.", true),
   // v1.32
-  R("flowcontrol.apiserver.k8s.io/v1beta3", ["FlowSchema", "PriorityLevelConfiguration"], 32, "flowcontrol.apiserver.k8s.io/v1", 29, "nominalConcurrencyShares defaults to 30 only when unset. An explicit 0 now stays 0.", true)
+  R("flowcontrol.apiserver.k8s.io/v1beta3", ["FlowSchema", "PriorityLevelConfiguration"], 32, "flowcontrol.apiserver.k8s.io/v1", 29, "nominalConcurrencyShares defaults to 30 only when unset. An explicit 0 now stays 0.", true),
+  // Beta versions that a cluster serves only where someone switched them on. The
+  // dates are those in Kubernetes' own source (zz_generated.prerelease-lifecycle.go).
+  R("admissionregistration.k8s.io/v1beta1", ["ValidatingAdmissionPolicy", "ValidatingAdmissionPolicyBinding"], 34, "admissionregistration.k8s.io/v1", 30, "Only the apiVersion changes. A cluster serves this beta version only where someone switched it on.", false, true),
+  R("networking.k8s.io/v1beta1", ["IPAddress", "ServiceCIDR"], 37, "networking.k8s.io/v1", 33, "Only the apiVersion changes. A cluster serves this beta version only where someone switched it on.", false, true),
+  R("storage.k8s.io/v1beta1", ["VolumeAttributesClass"], 37, "storage.k8s.io/v1", 34, "Only the apiVersion changes. A cluster serves this beta version only where someone switched it on.", false, true),
+  R("resource.k8s.io/v1beta1", ["DeviceClass"], 38, "resource.k8s.io/v1", 34, "Only the apiVersion changes. A cluster serves this beta version only where someone switched it on.", false, true),
+  R("resource.k8s.io/v1beta1", ["ResourceClaim", "ResourceClaimTemplate"], 38, "resource.k8s.io/v1", 34, "In v1 the fields of a request, such as deviceClassName and selectors, move into a block named exactly. A list under firstAvailable stays as it is. A cluster serves the beta version only where someone switched it on.", true, true),
+  R("resource.k8s.io/v1beta1", ["ResourceSlice"], 38, "resource.k8s.io/v1", 34, "In v1 the attributes and capacity of a device are no longer inside a block named basic. Drivers write this object, so update the driver. A cluster serves the beta version only where someone switched it on.", true, true)
 ];
+// Whether the rules can vouch for an apiVersion they have no rule for: a stable
+// version from Kubernetes itself. Custom resources are up to the operator that
+// brings them, and alpha and beta versions can go in any release.
+var BUILT_IN = ["", "apps", "batch", "autoscaling", "policy", "extensions", "admissionregistration.k8s.io", "apiextensions.k8s.io", "apiregistration.k8s.io", "authentication.k8s.io", "authorization.k8s.io", "certificates.k8s.io", "coordination.k8s.io", "discovery.k8s.io", "events.k8s.io", "flowcontrol.apiserver.k8s.io", "networking.k8s.io", "node.k8s.io", "rbac.authorization.k8s.io", "resource.k8s.io", "scheduling.k8s.io", "storage.k8s.io", "storagemigration.k8s.io"];
+function judged(av) {
+  var at = av.indexOf("/"), version = av.slice(at + 1);
+  return BUILT_IN.indexOf(at < 0 ? "" : av.slice(0, at)) >= 0 && !/alpha|beta/.test(version);
+}
 // Deprecated but still served
 var DEPRECATIONS = [
   { av: "v1", kinds: ["Endpoints"], deprecated: 33, repl: "discovery.k8s.io/v1 EndpointSlice", notes: "The Endpoints API is deprecated from v1.33 and the API server returns a warning. It is still served. Plan a move to EndpointSlice." },
@@ -483,7 +500,7 @@ function parseSource(text, file) {
 }
 
 function evaluate(resources, cur, tgt) {
-  var findings = [], scanned = 0, templated = 0, ignored = 0, breaking = 0, deprecated = 0, flagged = 0;
+  var findings = [], scanned = 0, templated = 0, ignored = 0, breaking = 0, deprecated = 0, flagged = 0, unchecked = 0;
   resources.forEach(function (r) {
     if (r.templated) { templated++; return; }
     if (isConfigFile(r.apiVersion, r.kind)) { if (!r.nested) ignored++; return; }
@@ -514,10 +531,11 @@ function evaluate(resources, cur, tgt) {
     // however many findings it has, by its most serious one.
     if (r.nested) found.forEach(function (f) { if (isBreaking(f)) breaking++; else deprecated++; });
     else if (found.length) { flagged++; if (found.some(isBreaking)) breaking++; else deprecated++; }
+    else if (!judged(r.apiVersion)) unchecked++;
   });
   var order = { broken: 0, blocker: 1, warning: 2, notice: 3 };
   findings.sort(function (a, b) { return order[a.status] - order[b.status] || (a.removed || 0) - (b.removed || 0); });
-  return { findings: findings, scanned: scanned, breaking: breaking, deprecated: deprecated, ready: Math.max(0, scanned - flagged), templated: templated, ignored: ignored, caveats: coverage(cur, tgt) };
+  return { findings: findings, scanned: scanned, breaking: breaking, deprecated: deprecated, ready: Math.max(0, scanned - flagged - unchecked), unchecked: unchecked, templated: templated, ignored: ignored, caveats: coverage(cur, tgt) };
 }
 function where(f) {
   var line = f.fieldLine || f.res.line;
@@ -558,6 +576,7 @@ function markdownReport(result, cur, tgt) {
   var md = "# Kubernetes upgrade readiness: v1." + cur + " to v1." + tgt + "\n\n";
   (result.caveats || []).forEach(function (c) { md += "> **Note:** " + c + "\n\n"; });
   md += "- Resources scanned: " + result.scanned + "\n- Break on upgrade: " + result.breaking + "\n- Deprecated: " + result.deprecated + "\n- Ready: " + result.ready + "\n";
+  if (result.unchecked) md += "- Not checked (custom resources, and alpha or beta versions): " + result.unchecked + "\n";
   if (result.templated) md += "- Skipped (unrendered template values): " + result.templated + "\n";
   if (result.ignored) md += "- Ignored (configuration files, not cluster resources): " + result.ignored + "\n";
   if (!result.findings.length) return md + "\nNo removed or deprecated APIs, fields or volume types found.\n";

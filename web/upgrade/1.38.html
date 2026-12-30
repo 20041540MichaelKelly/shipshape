@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Kubernetes 1.38 upgrade: what breaks, and which add-on versions run on it</title>
-<meta name="description" content="v1.38 came out on 16 December 2026. It removes no API version, but it makes the strict check on IP and CIDR values permanent, deletes old feature gates and rejects oversized login signing keys.">
+<meta name="description" content="v1.38 came out on 16 December 2026. It drops the beta version of device claims, makes the strict check on IP and CIDR values permanent, deletes old feature gates and rejects oversized login signing keys.">
 <link rel="canonical" href="https://shipshapek8s.com/upgrade/1.38">
 <meta property="og:title" content="Kubernetes 1.38 upgrade: what breaks, and which add-on versions run on it">
-<meta property="og:description" content="v1.38 came out on 16 December 2026. It removes no API version, but it makes the strict check on IP and CIDR values permanent, deletes old feature gates and rejects oversized login signing keys.">
+<meta property="og:description" content="v1.38 came out on 16 December 2026. It drops the beta version of device claims, makes the strict check on IP and CIDR values permanent, deletes old feature gates and rejects oversized login signing keys.">
 <meta property="og:image" content="https://shipshapek8s.com/card.png">
 <meta property="og:url" content="https://shipshapek8s.com/upgrade/1.38">
 <meta name="twitter:card" content="summary_large_image">
@@ -24,12 +24,12 @@
 </header>
 <main class="text">
 <h1>Upgrading to Kubernetes 1.38</h1>
-<p class="lede">v1.38 came out on 16 December 2026. It removes no API version, but it makes the strict check on IP and CIDR values permanent, deletes old feature gates and rejects oversized login signing keys.</p>
+<p class="lede">v1.38 came out on 16 December 2026. It drops the beta version of device claims, makes the strict check on IP and CIDR values permanent, deletes old feature gates and rejects oversized login signing keys.</p>
 <p><a class="button" href="../?from=1.37&amp;to=1.38&amp;via=upgrade-1-38">Check your cluster for this upgrade</a></p>
 <p class="quiet">Free, and it runs in your browser. Your YAML is never uploaded.</p>
 
 <h2>What stops working in your manifests</h2>
-<p>Nothing that Shipshape knows of. v1.38 removes no API version. The last release that did was v1.32.</p>
+<ul class="notes"><li><h3>resource.k8s.io/v1beta1 DeviceClass</h3><p>Use <code>resource.k8s.io/v1</code>. Only the apiVersion changes. A cluster serves this beta version only where someone switched it on.</p></li><li><h3>resource.k8s.io/v1beta1 ResourceClaim, ResourceClaimTemplate</h3><p>Use <code>resource.k8s.io/v1</code>. In v1 the fields of a request, such as deviceClassName and selectors, move into a block named exactly. A list under firstAvailable stays as it is. A cluster serves the beta version only where someone switched it on.</p></li><li><h3>resource.k8s.io/v1beta1 ResourceSlice</h3><p>Use <code>resource.k8s.io/v1</code>. In v1 the attributes and capacity of a device are no longer inside a block named basic. Drivers write this object, so update the driver. A cluster serves the beta version only where someone switched it on.</p></li></ul>
 
 <h2>What to check on the cluster</h2>
 <ul class="notes"><li><h3>Remove retired feature gates</h3><p>v1.38 deletes the switches for features that are always on, among them PodSchedulingReadiness, SeparateTaintEvictionController, DynamicResourceAllocation, NodeSwap and CRDValidationRatcheting. A component that is still given one does not start. <a href="https://kubernetes.io/blog/2026/12/16/kubernetes-v1-38-release/">Source</a></p></li><li><h3>Check the size of your OIDC issuer's signing keys</h3><p>v1.38 rejects RSA signing keys larger than 4096 bits. If your issuer uses one, every login through it stops working. <a href="https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-1.38.md">Source</a></p></li><li><h3>Remove the kubectl WebSocket variables from scripts and CI</h3><p>KUBECTL_REMOTE_COMMAND_WEBSOCKETS and KUBECTL_PORT_FORWARD_WEBSOCKETS do nothing from kubectl v1.38. <a href="https://kubernetes.io/blog/2026/12/16/kubernetes-v1-38-release/">Source</a></p></li><li><h3>Review memory alerts for Windows nodes</h3><p>From v1.38 the kubelet reports committed memory on Windows instead of working set. Readings can rise with no change in load, which can trip alerts and autoscaling. <a href="https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-1.38.md">Source</a></p></li></ul>

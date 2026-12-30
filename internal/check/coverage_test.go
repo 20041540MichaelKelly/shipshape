@@ -1,6 +1,9 @@
 package check
 
 import (
+	"encoding/json"
+	"os"
+	"sort"
 	"strings"
 	"testing"
 )
@@ -121,5 +124,90 @@ func TestCoverageCaveats(t *testing.T) {
 	}
 	if !strings.Contains(Markdown(ev, 36, VerifiedThrough+1), "> **Note:**") {
 		t.Error("markdown report hides the coverage caveat")
+	}
+}
+
+// Beta versions that a cluster serves only where someone switched them on are
+// reported when a release drops them. What no rule can vouch for is counted as
+// not checked, never as ready.
+func TestOptionalAndCustomResources(t *testing.T) {
+	src, err := os.ReadFile("../../test/optional.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rs := ParseSource(string(src), "o.yaml")
+	ev := Evaluate(rs, 34, 38)
+	var got []string
+	for _, f := range ev.Findings {
+		got = append(got, f.Resource.title()+" "+f.Label()+" "+f.Repl)
+	}
+	sort.Strings(got)
+	want := []string{
+		"ResourceClaim/gpu Breaks at v1.38 resource.k8s.io/v1",
+		"ServiceCIDR/extra Breaks at v1.37 networking.k8s.io/v1",
+		"ValidatingAdmissionPolicyBinding/replicas Already not served on v1.34+ admissionregistration.k8s.io/v1",
+		"VolumeAttributesClass/fast Breaks at v1.37 storage.k8s.io/v1",
+	}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("findings:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	if ev.Scanned != 8 || ev.Breaking != 4 || ev.Unchecked != 3 || ev.Ready != 1 {
+		t.Errorf("scanned=%d breaking=%d unchecked=%d ready=%d, want 8 4 3 1", ev.Scanned, ev.Breaking, ev.Unchecked, ev.Ready)
+	}
+	for _, f := range ev.Findings {
+		if claim := f.Resource.Kind == "ResourceClaim"; f.Auto == claim {
+			t.Errorf("%s: automatic fix = %v", f.Resource.title(), f.Auto)
+		}
+	}
+	if out := Text(ev, 34, 38); !strings.Contains(out, "ready 1\nnot checked: 3 resource(s) that are custom, or use an alpha or beta version\n") {
+		t.Errorf("text report does not count what is not checked:\n%s", out)
+	}
+	if out := Markdown(ev, 34, 38); !strings.Contains(out, "- Not checked (custom resources, and alpha or beta versions): 3\n") {
+		t.Errorf("markdown report does not count what is not checked:\n%s", out)
+	}
+	out, err := JSON(ev, 34, 38)
+	var doc struct {
+		Summary struct {
+			Ready, NotChecked int
+		}
+	}
+	if err != nil || json.Unmarshal([]byte(out), &doc) != nil || doc.Summary.Ready != 1 || doc.Summary.NotChecked != 3 {
+		t.Errorf("json summary = %+v, %v", doc.Summary, err)
+	}
+
+	pick := func(names ...string) Result {
+		var some []Resource
+		for _, r := range rs {
+			for _, n := range names {
+				if r.Name == n {
+					some = append(some, r)
+				}
+			}
+		}
+		return Evaluate(some, 34, 38)
+	}
+	for _, c := range []struct {
+		names []string
+		want  string
+	}{
+		{[]string{"plain"}, "Ready for v1.38: all 1 resources use API versions it still serves."},
+		{[]string{"plain", "shop"}, "Ready for v1.38: all 1 resources that Shipshape checks use API versions it still serves."},
+		{[]string{"shop", "edge"}, "Nothing to say about v1.38: Shipshape checks none of these 2 resource(s)."},
+	} {
+		if got := pick(c.names...).Verdict(34, 38); got != c.want {
+			t.Errorf("verdict for %v: %q, want %q", c.names, got, c.want)
+		}
+	}
+}
+
+func TestJudged(t *testing.T) {
+	for av, want := range map[string]bool{
+		"v1": true, "apps/v1": true, "batch/v1": true, "autoscaling/v2": true, "networking.k8s.io/v1": true, "rbac.authorization.k8s.io/v1": true,
+		"resource.k8s.io/v1": true, "resource.k8s.io/v1beta2": false, "networking.k8s.io/v1alpha1": false,
+		"gateway.networking.k8s.io/v1": false, "snapshot.storage.k8s.io/v1": false, "cert-manager.io/v1": false, "example.com/v1": false, "v1beta1": false,
+	} {
+		if got := Judged(av); got != want {
+			t.Errorf("Judged(%q) = %v, want %v", av, got, want)
+		}
 	}
 }

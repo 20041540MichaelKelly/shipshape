@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Kubernetes 1.37 upgrade: what breaks, and which add-on versions run on it</title>
-<meta name="description" content="Manifests that work on v1.36 keep working on v1.37. The surprises are in the kubelet and in monitoring: old flags that stop it from starting, and three metrics that disappear without an error.">
+<meta name="description" content="Manifests that work on v1.36 keep working on v1.37, unless they use the beta version of VolumeAttributesClass or ServiceCIDR. The surprises are in the kubelet and in monitoring: old flags that stop it from starting, and three metrics that disappear without an error.">
 <link rel="canonical" href="https://shipshapek8s.com/upgrade/1.37">
 <meta property="og:title" content="Kubernetes 1.37 upgrade: what breaks, and which add-on versions run on it">
-<meta property="og:description" content="Manifests that work on v1.36 keep working on v1.37. The surprises are in the kubelet and in monitoring: old flags that stop it from starting, and three metrics that disappear without an error.">
+<meta property="og:description" content="Manifests that work on v1.36 keep working on v1.37, unless they use the beta version of VolumeAttributesClass or ServiceCIDR. The surprises are in the kubelet and in monitoring: old flags that stop it from starting, and three metrics that disappear without an error.">
 <meta property="og:image" content="https://shipshapek8s.com/card.png">
 <meta property="og:url" content="https://shipshapek8s.com/upgrade/1.37">
 <meta name="twitter:card" content="summary_large_image">
@@ -24,12 +24,12 @@
 </header>
 <main class="text">
 <h1>Upgrading to Kubernetes 1.37</h1>
-<p class="lede">Manifests that work on v1.36 keep working on v1.37. The surprises are in the kubelet and in monitoring: old flags that stop it from starting, and three metrics that disappear without an error.</p>
+<p class="lede">Manifests that work on v1.36 keep working on v1.37, unless they use the beta version of VolumeAttributesClass or ServiceCIDR. The surprises are in the kubelet and in monitoring: old flags that stop it from starting, and three metrics that disappear without an error.</p>
 <p><a class="button" href="../?from=1.36&amp;to=1.37&amp;via=upgrade-1-37">Check your cluster for this upgrade</a></p>
 <p class="quiet">Free, and it runs in your browser. Your YAML is never uploaded.</p>
 
 <h2>What stops working in your manifests</h2>
-<p>Nothing that Shipshape knows of. v1.37 removes no API version. The last release that did was v1.32.</p>
+<ul class="notes"><li><h3>networking.k8s.io/v1beta1 IPAddress, ServiceCIDR</h3><p>Use <code>networking.k8s.io/v1</code>. Only the apiVersion changes. A cluster serves this beta version only where someone switched it on.</p></li><li><h3>storage.k8s.io/v1beta1 VolumeAttributesClass</h3><p>Use <code>storage.k8s.io/v1</code>. Only the apiVersion changes. A cluster serves this beta version only where someone switched it on.</p></li></ul>
 
 <h2>What to check on the cluster</h2>
 <ul class="notes"><li><h3>Check pods that share a volume on SELinux nodes</h3><p>v1.37 mounts volumes with a single SELinux label when the CSI driver opts in. Pods on one node that share such a volume with different labels, or where only one is privileged, stay in ContainerCreating. Give them the same label, or set spec.securityContext.seLinuxChangePolicy: Recursive on all of them. Nodes without SELinux are not affected. <a href="https://kubernetes.io/blog/2026/04/22/breaking-changes-in-selinux-volume-labeling/">Source</a></p></li><li><h3>Replace three kubelet metrics in dashboards and alerts</h3><p>container_cpu_load_average_10s, container_cpu_load_d_average_10s and container_tasks_state are gone in v1.37. An alert built on one goes quiet instead of failing. The command searches the rules of the Prometheus Operator. Search other alerts and your dashboards for the names yourself. <a href="https://docs.aws.amazon.com/eks/latest/userguide/kubernetes-versions-standard.html">Source</a></p></li><li><h3>Clean up kubelet arguments on custom nodes</h3><p>The v1.37 kubelet does not start with a deprecated cAdvisor flag (--housekeeping-interval is the exception), and eventRecordQPS: 0 now means no limit. Set it to 5 to keep the old behaviour. <a href="https://docs.aws.amazon.com/eks/latest/userguide/kubernetes-versions-standard.html">Source</a></p></li><li><h3>Take Secret and ConfigMap references out of static pods</h3><p>From v1.37 a static pod that reads a Secret or ConfigMap is rejected. Mount files from the node instead. <a href="https://kubernetes.io/blog/2026/08/26/kubernetes-v1-37-release/">Source</a></p></li><li><h3>Check no admission webhook relies on access review requests</h3><p>From v1.37 webhooks no longer receive TokenReview or SubjectAccessReview requests. An audit or policy webhook that counted on them stops seeing them. <a href="https://kubernetes.io/blog/2026/11/23/kubernetes-v1-38-sneak-peek/">Source</a></p></li><li><h3>Set consolidationPolicy if you use EKS Auto Mode</h3><p>New Auto Mode NodePools default to Balanced from v1.37, not WhenEmptyOrUnderutilized. Set the policy yourself if you depend on the old behaviour. <a href="https://docs.aws.amazon.com/eks/latest/userguide/kubernetes-versions-standard.html">Source</a></p></li></ul>

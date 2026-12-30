@@ -46,8 +46,9 @@ on its way from v1.34 to v1.37 it says:
 > | Deprecated since v1.33 | Endpoints/payments | `v1` | `discovery.k8s.io/v1 EndpointSlice` |
 
 Both of those breaks pass `kubectl apply` on v1.34, and neither has anything to do
-with an old `apiVersion`. No API version has been removed since v1.32. What breaks
-upgrades now sits inside the objects, so that is where Shipshape looks.
+with an old `apiVersion`. No API version that clusters serve by default has been
+removed since v1.32. What breaks upgrades now sits inside the objects, so Shipshape
+looks there too.
 
 | Input | Default | Meaning |
 |---|---|---|
@@ -85,7 +86,8 @@ the [latest release](https://github.com/20041540MichaelKelly/shipshape/releases/
 your `PATH`. Each release includes a `SHA256SUMS` file. On Linux or macOS:
 
 ```sh
-VERSION=1.2.3 OS=linux ARCH=amd64   # or OS=darwin, ARCH=arm64
+OS=linux ARCH=amd64   # or OS=darwin, ARCH=arm64
+VERSION=$(curl -sSLo /dev/null -w '%{url_effective}' https://github.com/20041540MichaelKelly/shipshape/releases/latest | sed 's/.*v//')
 curl -sSL https://github.com/20041540MichaelKelly/shipshape/releases/download/v$VERSION/shipshape_${VERSION}_${OS}_${ARCH}.tar.gz | tar -xz
 sudo mv shipshape_${VERSION}_${OS}_${ARCH}/shipshape /usr/local/bin/
 shipshape --version
@@ -135,10 +137,12 @@ it from source with Go.
 
 ## What it checks
 
-**API versions.** Every core API removal in the official
-[Deprecated API Migration Guide](https://kubernetes.io/docs/reference/using-api/deprecation-guide/),
-from v1.16 through v1.32, checked against releases up to v1.38, plus the `v1`
-Endpoints and ComponentStatus deprecations. When no single API version spans the
+**API versions.** Every removal in the official
+[Deprecated API Migration Guide](https://kubernetes.io/docs/reference/using-api/deprecation-guide/)
+since v1.16, and the beta versions that a cluster serves only where someone switched
+them on, such as `resource.k8s.io/v1beta1` for device claims, which is gone in v1.38.
+The dates agree with the ones in Kubernetes' own source code from v1.26 to v1.38. The
+`v1` Endpoints and ComponentStatus deprecations are reported too. When no single API version spans the
 upgrade (FlowSchema from 1.24 to 1.33, for example) it lists the steps to take.
 
 **Fields, volumes and annotations.** Every field of Pods, pod templates
@@ -174,10 +178,11 @@ recognised and left out of the counts, so they cannot inflate "ready".
   release is older than v1.16. Shipshape will not call an upgrade ready on
   rules it does not have.
 - **Not checked:** custom resources from operators such as cert-manager,
-  Istio and Argo; alpha APIs; beta APIs a cluster only serves when explicitly
-  enabled (new beta APIs have been off by default since v1.24,
-  [KEP-3136](https://github.com/kubernetes/enhancements/tree/master/keps/sig-architecture/3136-beta-apis-off-by-default));
-  feature gates, component flags and node settings such as cgroup v1.
+  Istio and Argo; alpha APIs; beta versions that no release has dropped yet, which
+  a cluster serves only where someone switched them on
+  ([KEP-3136](https://github.com/kubernetes/enhancements/tree/master/keps/sig-architecture/3136-beta-apis-off-by-default)).
+  The report counts these resources as not checked, never as ready. Feature gates,
+  component flags and node settings such as cgroup v1 are not in manifests at all.
 - **Manifests, not live clusters, on purpose.** A cluster returns objects in
   its preferred API version, not the one they were written in, and the
   `last-applied-configuration` annotation can be removed by `kubectl patch`.
