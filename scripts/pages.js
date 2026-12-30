@@ -89,7 +89,7 @@ function release(n) {
     body: up => `
 <h1>Upgrading to Kubernetes 1.${n}</h1>
 <p class="lede">${esc(INTRO[n])}</p>
-<p><a class="button" href="${up}?from=1.${n - 1}&amp;to=1.${n}">Check your cluster for this upgrade</a></p>
+<p><a class="button" href="${up}?from=1.${n - 1}&amp;to=1.${n}&amp;via=upgrade-1-${n}">Check your cluster for this upgrade</a></p>
 <p class="quiet">Free, and it runs in your browser. Your YAML is never uploaded.</p>
 
 <h2>What stops working in your manifests</h2>
@@ -109,8 +109,8 @@ ${checks.length ? `<h2>What to check on the cluster</h2>
 <p>The Kubernetes project ${today > D.eol[n] ? "stopped patching" : "patches"} v1.${n} ${today > D.eol[n] ? "on" : "until"} ${date(D.eol[n])}. ${ends ? `On Amazon EKS standard support ${today >= ends[0] ? "ended" : "ends"} on ${date(ends[0])}. ${today >= ends[0] ? "Since then" : "After that"} a cluster costs ${money(extra)} more a month, until AWS upgrades it on ${date(ends[1])}. ${src(eks.src, "AWS dates")}` : `Amazon EKS does not offer it yet. The newest release there is v1.${Math.max(...Object.keys(eks.dates))}.`}</p>
 
 <h2>Have your upgrade planned</h2>
-<p>Paste your manifests and your Helm releases, and Shipshape shows what stops working for free. The <a href="${up}#pack">Upgrade Pack</a> turns that into a plan: the steps in order, the commands for your platform, the version each known add-on moves to, and your manifests rewritten.</p>
-<p><a class="button" href="${up}?from=1.${n - 1}&amp;to=1.${n}">Check your cluster for this upgrade</a></p>`
+<p>Paste your manifests and your Helm releases, and Shipshape shows what stops working for free. The <a href="${up}?via=upgrade-1-${n}#pack">Upgrade Pack</a> turns that into a plan: the steps in order, the commands for your platform, the version each known add-on moves to, and your manifests rewritten.</p>
+<p><a class="button" href="${up}?from=1.${n - 1}&amp;to=1.${n}&amp;via=upgrade-1-${n}">Check your cluster for this upgrade</a></p>`
   });
 }
 
@@ -123,7 +123,7 @@ function extended() {
     body: up => `
 <h1>EKS extended support: what it costs, and how to stop paying it</h1>
 <p class="lede">An EKS cluster in extended support costs $${eks.extended.toFixed(2)} an hour instead of $${eks.standard.toFixed(2)}. That is ${money(extra)} more a month for each cluster. The charge ends as soon as the control plane reaches a release in standard support. Your nodes can follow later.</p>
-<p><a class="button" href="${up}?from=1.${paying[paying.length - 1]}&amp;to=1.${stop}&amp;platform=eks">Check your cluster for v1.${stop}</a></p>
+<p><a class="button" href="${up}?from=1.${paying[paying.length - 1]}&amp;to=1.${stop}&amp;platform=eks&amp;via=eks">Check your cluster for v1.${stop}</a></p>
 <p class="quiet">Free, and it runs in your browser. Your YAML is never uploaded.</p>
 
 <h2>Which releases pay it</h2>
@@ -150,8 +150,8 @@ aws eks describe-cluster --name CLUSTER \\
   --upgrade-policy supportType=STANDARD</pre>
 
 <h2>Have your upgrade planned</h2>
-<p>The <a href="${up}#pack">Shipshape Upgrade Pack</a> costs €99 once, about what extended support adds to one cluster's bill in nine days. It gives you the steps in order, the commands for your platform, the version each known add-on moves to, and your manifests rewritten.</p>
-<p><a class="button" href="${up}?from=1.${paying[paying.length - 1]}&amp;to=1.${stop}&amp;platform=eks">Check your cluster first, for free</a></p>`
+<p>The <a href="${up}?via=eks#pack">Shipshape Upgrade Pack</a> costs €99 once, about what extended support adds to one cluster's bill in nine days. It gives you the steps in order, the commands for your platform, the version each known add-on moves to, and your manifests rewritten.</p>
+<p><a class="button" href="${up}?from=1.${paying[paying.length - 1]}&amp;to=1.${stop}&amp;platform=eks&amp;via=eks">Check your cluster first, for free</a></p>`
   });
 }
 

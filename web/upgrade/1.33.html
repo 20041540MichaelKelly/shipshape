@@ -25,7 +25,7 @@
 <main class="text">
 <h1>Upgrading to Kubernetes 1.33</h1>
 <p class="lede">No API version goes away in v1.33, so most manifests keep working. The work is on the nodes: from this release on AWS publishes no Amazon Linux 2 images. The old Endpoints API also starts to warn.</p>
-<p><a class="button" href="../?from=1.32&amp;to=1.33">Check your cluster for this upgrade</a></p>
+<p><a class="button" href="../?from=1.32&amp;to=1.33&amp;via=upgrade-1-33">Check your cluster for this upgrade</a></p>
 <p class="quiet">Free, and it runs in your browser. Your YAML is never uploaded.</p>
 
 <h2>What stops working in your manifests</h2>
@@ -59,8 +59,8 @@
 <p>The Kubernetes project stopped patching v1.33 on 28 June 2026. On Amazon EKS standard support ended on 29 July 2026. Since then a cluster costs $365 more a month, until AWS upgrades it on 29 July 2027. <a href="https://docs.aws.amazon.com/eks/latest/userguide/kubernetes-versions.html">AWS dates</a></p>
 
 <h2>Have your upgrade planned</h2>
-<p>Paste your manifests and your Helm releases, and Shipshape shows what stops working for free. The <a href="../#pack">Upgrade Pack</a> turns that into a plan: the steps in order, the commands for your platform, the version each known add-on moves to, and your manifests rewritten.</p>
-<p><a class="button" href="../?from=1.32&amp;to=1.33">Check your cluster for this upgrade</a></p>
+<p>Paste your manifests and your Helm releases, and Shipshape shows what stops working for free. The <a href="../?via=upgrade-1-33#pack">Upgrade Pack</a> turns that into a plan: the steps in order, the commands for your platform, the version each known add-on moves to, and your manifests rewritten.</p>
+<p><a class="button" href="../?from=1.32&amp;to=1.33&amp;via=upgrade-1-33">Check your cluster for this upgrade</a></p>
 </main>
 <footer class="foot">
   <nav aria-label="Upgrade notes"><a href="../upgrade/1.33">Kubernetes 1.33</a><a href="../upgrade/1.34">Kubernetes 1.34</a><a href="../upgrade/1.35">Kubernetes 1.35</a><a href="../upgrade/1.36">Kubernetes 1.36</a><a href="../upgrade/1.37">Kubernetes 1.37</a><a href="../upgrade/1.38">Kubernetes 1.38</a><a href="../errors">Errors after an upgrade</a><a href="../eks-extended-support">EKS extended support costs</a></nav>
