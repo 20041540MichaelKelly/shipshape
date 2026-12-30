@@ -43,7 +43,7 @@ export default {
     try {
       if (path === "/buy/pack" || path === "/buy/team") return get(request) || await buy(url, env, path.slice(5));
       if (path === "/claim") return get(request) || await claim(url, env, request);
-      if (path === "/pack/pack.js") return get(request) || await packScript(env, request.headers);
+      if (path === "/pack/pack.js") return get(request) || await packScript(env, request.headers, url.host);
       if (path === "/v1/license") return await licence(request, env);
     } catch (e) {
       console.log(JSON.stringify({ event: "error", path, message: String(e && e.message) }));
@@ -159,7 +159,7 @@ function keep(link, note) {
 
 // Sends the Upgrade Pack to a browser with a paid order, and to any other one a
 // line that says why not. Without this the page has nothing to unlock.
-async function packScript(env, headers) {
+async function packScript(env, headers, host) {
   const now = seconds(), h = await heldOrder(env, headers);
   if (!h) return script({ state: "locked" }, LOCKED);
   if (!setting(env, "STRIPE_API_KEY")) return script({ state: "unavailable" });
@@ -176,7 +176,8 @@ async function packScript(env, headers) {
   const place = await seat(env, h.ref, h.signed);
   if (place !== "open") return script({ state: place }, LOCKED);
   const code = await packCode(env);
-  return code ? script({ state: "open", ref: h.ref, exp: o.exp }, cookies, code) : script({ state: "unavailable" });
+  // A saved copy does not run on another site or after the order has ended.
+  return code ? script({ state: "open", ref: h.ref, exp: o.exp }, cookies, `if (location.host === ${JSON.stringify(host)} && Date.now() < ${(o.exp + DAY) * 1000}) {\n${code}\n}\n`) : script({ state: "unavailable" });
 }
 async function packCode(env) {
   const r = env.PACK && await env.PACK.fetch("https://shipshape-pack/");

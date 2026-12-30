@@ -56,6 +56,8 @@ assert.deepStrictEqual(found('[{"name":"cm","namespace":"x","revision":"1","upda
 const images = list => "apiVersion: apps/v1\nkind: Deployment\nmetadata: {name: d}\nspec:\n  template:\n    spec:\n      containers:\n" + list.map((i, n) => `      - {name: c${n}, image: "${i}"}\n`).join("");
 assert.deepStrictEqual(found(images(["quay.io/jetstack/cert-manager-controller:v1.12.3@sha256:abc", "registry.local:5000/kedacore/keda:2.16.1", "docker.io/istio/pilot:1.30.1-distroless", "public.ecr.aws/karpenter/controller:1.6.2", "example.com/autopilot/pilot:9.9.9", "example.com/controller:1.0.0", "registry.k8s.io/metrics-server/metrics-server@sha256:abc"]), 34, 36)
   .map(r => [r.id, r.version, r.status]), [["cert-manager", "1.12.3", "move"], ["istio", "1.30.1", "ok"], ["karpenter", "1.6.2", "move"], ["keda", "2.16.1", "move"], ["metrics-server", null, "unknown"]]);
+// Too new for the cluster is not the same as too old.
+assert.deepStrictEqual(found(images(["registry.k8s.io/metrics-server/metrics-server:v0.8.0", "quay.io/jetstack/cert-manager-controller:v1.22.0"]), 24, 27).map(r => [r.id, r.status, r.stops.length, r.text]), ["cert-manager", "metrics-server"].map(n => [n, "check", 0, "Made for clusters newer than v1.27. Check it runs on yours."]));
 // Argo CD Applications name a chart version.
 assert.deepStrictEqual(found("apiVersion: argoproj.io/v1alpha1\nkind: Application\nmetadata: {name: cm}\nspec:\n  source:\n    chart: cert-manager\n    targetRevision: v1.19.1\n", 33, 35).map(r => [r.id, r.version, r.status]), [["cert-manager", "1.19.1", "ok"]]);
 // An open-ended project is only wrong when the version is too old.

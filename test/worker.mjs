@@ -118,6 +118,9 @@ if (process.argv.includes("--serve")) {
   const PAID = /the thing that is sold/, load = async (jar, e = env, init = {}) => { const res = await go("/pack/pack.js", { ...init, headers: { ...init.headers, ...(jar ? { Cookie: jar } : {}) } }, e), body = await res.clone().text(); return { res, body, paid: PAID.test(body), order: res.status === 200 && body ? JSON.parse(/^var SHIPSHAPE_ORDER = (.*);$/m.exec(body)[1]) : null }; };
   let x = await load(bought.jar), asked2 = calls.length; assert(x.paid); assert.deepStrictEqual(x.order, { state: "open", ref: refOf("pack"), exp: bought.exp });
   assert(x.body.startsWith("// Shipshape Upgrade Pack. Order " + refOf("pack") + ", until "), "a copy says whose it is");
+  // A copy runs here, until the order ends, and nowhere else.
+  const run = (host, when) => new Function("location", "Date", x.body + "; return typeof ShipshapePack;")({ host }, { now: () => when });
+  assert.deepStrictEqual([run("shipshapek8s.com", now * 1000), run("copy.example", now * 1000), run("", now * 1000), run("shipshapek8s.com", (bought.exp + 2 * 86400) * 1000)], ["string", "undefined", "undefined", "undefined"]);
   for (const [k, v] of [["Cache-Control", "private, no-store"], ["Cross-Origin-Resource-Policy", "same-origin"], ["X-Content-Type-Options", "nosniff"], ["Content-Type", "text/javascript; charset=utf-8"]]) assert.strictEqual(x.res.headers.get(k), v);
   await load(bought.jar); assert.strictEqual(calls.length, asked2, "Stripe is not asked on every visit"); assert.deepStrictEqual(set(x.res), []);
   // Break-in attempts: no cookie, only the note, a made-up order, and every way to change a real cookie.

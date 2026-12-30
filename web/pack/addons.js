@@ -162,6 +162,12 @@ function lastSupported(a) {
   if (a.needs) return Math.max.apply(null, Object.keys(a.needs));
   return Infinity;
 }
+// Made for clusters newer than k. Moving it up would not help.
+function tooNew(a, v, k) {
+  if (a.mode === "open") { var f = band(a.from, v); return !!f && a.from[f] > k; }
+  if (a.mode === "window") { var r = a.versions[minorOf(v)]; return !!r && r[0] > k; }
+  return false;
+}
 // Where the installed version stops on the way from cur to tgt: the first release
 // it does not cover ("before", or "after" for one that moves along with the
 // cluster), and the first release that no version covers yet ("none").
@@ -179,7 +185,7 @@ function stops(a, v, cur, tgt) {
     if (supports(a, v, tgt) === false && cmp(minorOf(v), fit || releases(a)[0]) < 0) out.push({ hop: tgt, place: "after", newer: !!fit });
     return out;
   }
-  if (supports(a, v, tgt) !== false) return out;
+  if (supports(a, v, tgt) !== false || tooNew(a, v, tgt)) return out;
   var newer = releases(a).filter(function (r) { return cmp(r, v) > 0; });
   for (h = tgt; h >= cur && supports(a, v, h) === false;) h--; // the last release it covers
   for (h = Math.max(h, cur) + 1; h <= Math.min(tgt, end); h++) {
@@ -206,6 +212,7 @@ function addonReport(found, cur, tgt) {
     }
     if (ok === null) return set("unknown", "Newer than the table Shipshape checked on " + D.checked + ".");
     if (ok) return set("ok", (a.says === "expected to work" ? "Expected to work" : a.says === "tested" ? "Tested" : "Supported") + " on v1." + tgt + ".");
+    if (tooNew(a, v, tgt)) return set("check", "Made for clusters newer than v1." + tgt + ". Check it runs on yours.");
     if (none) return set("none", "No version " + (a.says === "tested" ? "has been tested on" : "supports") + " v1." + tgt + " yet. The highest is v1." + end + ".");
     if (!r.stops.length) return set("check", "Made for clusters newer than v1." + tgt + ". Check it runs on yours.");
     var top = null;
@@ -257,6 +264,7 @@ function outline(sources, cur, tgt, platform) {
   E.hopCounts(E.evaluate(resources, cur, tgt).findings, cur, tgt).forEach(function (x) { hits[x.v] = x.n; });
   addonReport(findAddons(sources, resources), cur, tgt).forEach(function (r) {
     if (r.status === "retired") return;
+    if (r.status === "check" && !r.stops.length) (at[tgt] = at[tgt] || []).push("Check " + r.name + " on v1." + tgt);
     r.stops.forEach(function (s) {
       (at[s.hop] = at[s.hop] || []).push(s.place === "none" ? "Decide about " + r.name + ", which has no version for v1." + s.hop + " yet" : s.place === "after" ? "Move " + r.name + " along with the cluster" : "Move " + r.name + " to a version that covers v1." + s.hop);
     });
@@ -273,7 +281,7 @@ function outline(sources, cur, tgt, platform) {
   return { cur: cur, tgt: tgt, platform: platform, platformName: PLATFORMS[platform], hops: tgt - cur, sections: sections };
 }
 
-return { findAddons: findAddons, unknownCharts: unknownCharts, releases: releases, supports: supports, lastSupported: lastSupported, stops: stops, addonReport: addonReport, eksCost: eksCost,
+return { findAddons: findAddons, unknownCharts: unknownCharts, releases: releases, supports: supports, lastSupported: lastSupported, stops: stops, tooNew: tooNew, addonReport: addonReport, eksCost: eksCost,
   beforeSteps: beforeSteps, applies: applies, outline: outline, PLATFORMS: PLATFORMS };
 }
 

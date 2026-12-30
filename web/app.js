@@ -38,12 +38,14 @@ function askForPack() {
   // Ask again for another order, or after a minute when there was no answer.
   if (!n || pack || asked.busy || (asked.ref === n.ref && Date.now() - asked.at < 60000)) return;
   asked = { busy: true, ref: n.ref, at: Date.now() };
+  window.SHIPSHAPE_ORDER = null;
   script = document.createElement("script");
   script.src = "pack/pack.js";
   script.onload = script.onerror = function () {
     asked.busy = false; script.remove();
     order = window.SHIPSHAPE_ORDER || { state: "unavailable" };
-    if (order.state === "open") pack = window.ShipshapePack.create(engine, SHIPSHAPE_DATA, addons, ShipshapeAddons);
+    if (order.state === "open" && window.ShipshapePack) pack = window.ShipshapePack.create(engine, SHIPSHAPE_DATA, addons, ShipshapeAddons);
+    else if (order.state === "open") order = { state: "unavailable" };
     run();
   };
   document.head.appendChild(script);
